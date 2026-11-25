@@ -31,14 +31,27 @@ public sealed class CoursePlayerController : MonoBehaviour
     private CharacterController motor;
     private Vector3 spawn;
     private Quaternion spawnFacing;
-    private Vector3 cameraVelocity;
+    private const float DefaultPitch = 36f;
+    private const float DefaultDistance = 6.4f;
+    private const float OrbitSmoothTime = 0.085f;
+    private Vector3 cameraFocus;
+    private Vector3 focusVelocity;
+    private float yawVelocity;
+    private float pitchVelocity;
+    private float zoomVelocity;
+    private float clearanceVelocity;
     private Pose current = (Pose)(-1);
     private Pose? action;
     private float actionTime;
     private float verticalSpeed;
     private float battle;
-    private float pitch = 36f;
-    private float yaw = 90f;
+    private float pitch = DefaultPitch;
+    private float yaw;
+    private float targetPitch = DefaultPitch;
+    private float targetYaw;
+    private float targetDistance = DefaultDistance;
+    private float zoomDistance = DefaultDistance;
+    private float cameraDistance = DefaultDistance;
     private int jumps;
     private int attackStep;
     private bool queuedAttack;
@@ -61,8 +74,7 @@ public sealed class CoursePlayerController : MonoBehaviour
         rideableColliders = new HashSet<Collider>(rideablePlatforms ?? System.Array.Empty<Collider>());
         spawn = transform.position;
         spawnFacing = transform.rotation;
-        yaw = spawnFacing.eulerAngles.y;
-        PlaceCamera(true);
+        ResetCamera();
     }
 
     private void Update()
@@ -78,19 +90,7 @@ public sealed class CoursePlayerController : MonoBehaviour
             return;
         }
 
-        if (mouse?.rightButton.isPressed == true)
-        {
-            Vector2 look = mouse.delta.ReadValue();
-            yaw += look.x * 0.15f;
-            pitch -= look.y * 0.12f;
-        }
-        if (pad != null)
-        {
-            Vector2 look = pad.rightStick.ReadValue();
-            yaw += look.x * 130f * dt;
-            pitch -= look.y * 100f * dt;
-        }
-        pitch = Mathf.Clamp(pitch, 8f, 65f);
+        UpdateCameraInput(keys, mouse, pad, dt);
 
         Vector2 input = pad?.leftStick.ReadValue() ?? Vector2.zero;
         if (keys != null)
@@ -218,25 +218,95 @@ public sealed class CoursePlayerController : MonoBehaviour
         Play(action ?? locomotion, false);
     }
 
+    private void UpdateCameraInput(Keyboard keys, Mouse mouse, Gamepad pad, float dt)
+    {
+        if (mouse != null)
+        {
+            if (mouse.rightButton.isPressed)
+            {
+                Vector2 look = mouse.delta.ReadValue();
+                targetYaw += look.x * 0.19f;
+                targetPitch -= look.y * 0.16f;
+            }
+
+            float scroll = mouse.scroll.ReadValue().y;
+            // The Input System can report normalized steps or traditional wheel units.
+            float wheelSteps = Mathf.Abs(scroll) > 10f ? scroll / 120f : scroll;
+            targetDistance -= wheelSteps * 0.65f;
+        }
+
+        if (pad != null)
+        {
+            Vector2 look = pad.rightStick.ReadValue();
+            targetYaw += look.x * 135f * dt;
+            targetPitch -= look.y * 105f * dt;
+            if (pad.dpad.left.wasPressedThisFrame) targetDistance -= 0.65f;
+            if (pad.dpad.right.wasPressedThisFrame) targetDistance += 0.65f;
+        }
+
+        if (keys != null)
+        {
+            targetYaw += Axis(keys.rightBracketKey.isPressed, keys.leftBracketKey.isPressed) * 105f * dt;
+            targetPitch += Axis(keys.pageUpKey.isPressed, keys.pageDownKey.isPressed) * 75f * dt;
+        }
+
+        if (keys?.cKey.wasPressedThisFrame == true || pad?.rightStickButton.wasPressedThisFrame == true)
+        {
+            targetYaw = transform.eulerAngles.y;
+            targetPitch = DefaultPitch;
+        }
+
+        targetYaw = Mathf.Repeat(targetYaw, 360f);
+        targetPitch = Mathf.Clamp(targetPitch, 8f, 76f);
+        targetDistance = Mathf.Clamp(targetDistance, 3.1f, 10.5f);
+        yaw = Mathf.SmoothDampAngle(yaw, targetYaw, ref yawVelocity, OrbitSmoothTime, Mathf.Infinity, dt);
+        pitch = Mathf.SmoothDamp(pitch, targetPitch, ref pitchVelocity, OrbitSmoothTime, Mathf.Infinity, dt);
+        zoomDistance = Mathf.SmoothDamp(zoomDistance, targetDistance, ref zoomVelocity, 0.18f, Mathf.Infinity, dt);
+    }
+
     private void LateUpdate() => PlaceCamera(false);
+
+    private void ResetCamera()
+    {
+        yaw = targetYaw = spawnFacing.eulerAngles.y;
+        pitch = targetPitch = DefaultPitch;
+        yawVelocity = pitchVelocity = clearanceVelocity = 0f;
+        focusVelocity = Vector3.zero;
+        zoomVelocity = 0f;
+        zoomDistance = targetDistance;
+        PlaceCamera(true);
+    }
 
     private void PlaceCamera(bool immediate)
     {
         Vector3 focus = transform.position + Vector3.up * 1.05f;
-        Vector3 offset = Quaternion.Euler(pitch, yaw, 0f) * Vector3.back * 6.4f;
-
-        int hitCount = Physics.SphereCastNonAlloc(focus, 0.22f, offset.normalized, cameraHits, offset.magnitude,
+        cameraFocus = immediate ? focus : Vector3.SmoothDamp(cameraFocus, focus, ref focusVelocity, 0.13f);
+        Quaternion orbit = Quaternion.Euler(pitch, yaw, 0f);
+        Vector3 direction = orbit * Vector3.back;
+        int hitCount = Physics.SphereCastNonAlloc(cameraFocus, 0.22f, direction, cameraHits, zoomDistance,
             Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-        float distance = offset.magnitude;
+
+        float clearDistance = zoomDistance;
         for (int i = 0; i < hitCount; i++)
         {
             var hit = cameraHits[i];
-            if (hit.collider != motor && hit.distance > 0.1f)
-                distance = Mathf.Min(distance, Mathf.Max(0.7f, hit.distance - 0.2f));
+            // Moving props should not cause repeated camera pull-ins and releases.
+            if (hit.collider == motor || lethalColliders.Contains(hit.collider) || rideableColliders.Contains(hit.collider))
+                continue;
+            if (hit.distance > 0.02f)
+                clearDistance = Mathf.Min(clearDistance, Mathf.Max(0.55f, hit.distance - 0.18f));
         }
-        Vector3 target = focus + offset.normalized * distance;
-        view.transform.position = immediate ? target : Vector3.SmoothDamp(view.transform.position, target, ref cameraVelocity, 0.12f);
-        view.transform.rotation = Quaternion.LookRotation(focus - view.transform.position, Vector3.up);
+
+        if (immediate || clearDistance < cameraDistance)
+        {
+            cameraDistance = clearDistance;
+            clearanceVelocity = 0f;
+        }
+        else
+        {
+            cameraDistance = Mathf.SmoothDamp(cameraDistance, clearDistance, ref clearanceVelocity, 0.22f);
+        }
+        view.transform.SetPositionAndRotation(cameraFocus + direction * cameraDistance, orbit);
     }
 
     private void OnControllerColliderHit(ControllerColliderHit hit)
@@ -306,13 +376,9 @@ public sealed class CoursePlayerController : MonoBehaviour
         wasGrounded = false;
         resetting = false;
         queuedAttack = false;
-        yaw = spawnFacing.eulerAngles.y;
         StartAction(Pose.GetUp, 0.55f);
-        cameraVelocity = Vector3.zero;
-        PlaceCamera(true);
+        ResetCamera();
     }
 
     private static float Axis(bool positive, bool negative) => (positive ? 1f : 0f) - (negative ? 1f : 0f);
 }
-
-
