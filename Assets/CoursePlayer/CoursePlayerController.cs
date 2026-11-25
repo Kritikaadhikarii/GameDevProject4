@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -17,26 +18,29 @@ public sealed class CoursePlayerController : MonoBehaviour
     [SerializeField] private Camera view;
     [SerializeField] private AnimationClip[] clips;
     [SerializeField] private Collider[] hazards;
+    [SerializeField] private Collider[] rideablePlatforms;
 
-    private readonly Collider[] nearby = new Collider[32];
+    private readonly Collider[] nearby = new Collider[128];
+    private HashSet<Collider> lethalColliders;
+    private HashSet<Collider> rideableColliders;
+    private Transform platform;
+    private Transform landingPlatform;
+    private Vector3 platformAnchor;
+    private Vector3 previousAnchorPosition;
     private readonly RaycastHit[] cameraHits = new RaycastHit[16];
     private CharacterController motor;
     private Vector3 spawn;
     private Quaternion spawnFacing;
     private Vector3 cameraVelocity;
-    private Vector3 carriedPoint;
-    private Transform surface;
     private Pose current = (Pose)(-1);
     private Pose? action;
     private float actionTime;
     private float verticalSpeed;
-    private float immunity;
     private float battle;
     private float pitch = 36f;
     private float yaw = 90f;
     private int jumps;
     private int attackStep;
-    private int consecutiveHits;
     private bool queuedAttack;
     private bool wasGrounded;
     private bool wasCharging;
@@ -53,6 +57,8 @@ public sealed class CoursePlayerController : MonoBehaviour
     private void Awake()
     {
         motor = GetComponent<CharacterController>();
+        lethalColliders = new HashSet<Collider>(hazards);
+        rideableColliders = new HashSet<Collider>(rideablePlatforms ?? System.Array.Empty<Collider>());
         spawn = transform.position;
         spawnFacing = transform.rotation;
         yaw = spawnFacing.eulerAngles.y;
@@ -103,7 +109,6 @@ public sealed class CoursePlayerController : MonoBehaviour
         bool charge = keys?.qKey.isPressed == true || pad?.rightShoulder.isPressed == true;
 
         Physics.SyncTransforms();
-        immunity = Mathf.Max(0f, immunity - dt);
         battle = Mathf.Max(0f, battle - dt);
         actionTime -= dt;
 
@@ -116,15 +121,18 @@ public sealed class CoursePlayerController : MonoBehaviour
             }
             return;
         }
-        if (transform.position.y < -1.5f)
+        if (transform.position.y < -1.5f || TouchingHazard())
         {
-            resetting = true;
-            StartAction(Pose.Die, 0.65f);
+            BeginDeath();
             return;
         }
 
-        if (surface != null)
-            motor.Move(surface.TransformPoint(carriedPoint) - transform.position);
+        if (platform != null)
+        {
+            Vector3 anchorPosition = platform.TransformPoint(platformAnchor);
+            motor.Move(anchorPosition - previousAnchorPosition);
+            if (resetting) return;
+        }
 
         bool grounded = wasGrounded;
         if (grounded)
@@ -157,13 +165,12 @@ public sealed class CoursePlayerController : MonoBehaviour
             if (keys?.lKey.wasPressedThisFrame == true || pad?.dpad.down.wasPressedThisFrame == true) StartAction(Pose.LevelUp);
         }
 
-        if (jump && (grounded || jumps < 2) && action is not (Pose.Hit or Pose.Dizzy or Pose.GetUp))
+        if (jump && (grounded || jumps < 2) && action != Pose.GetUp)
         {
             queuedAttack = false;
             verticalSpeed = grounded ? 9.5f : 8.7f;
             jumps = grounded ? 1 : 2;
             grounded = false;
-            surface = null;
             StartAction(jumps == 1 ? Pose.JumpStart : (sprint ? Pose.SpinJump : Pose.DoubleJump), 0.28f);
         }
 
@@ -174,36 +181,28 @@ public sealed class CoursePlayerController : MonoBehaviour
             transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(facing), 950f * dt);
 
         float moveSpeed = guard || walk ? 3.1f : sprint ? 10.2f : 6.5f;
-        if (action is Pose.ChargeStart or Pose.ChargeSpin or Pose.Hit or Pose.GuardHit or Pose.Dizzy or Pose.GetUp)
+        if (action is Pose.ChargeStart or Pose.ChargeSpin or Pose.GetUp)
             moveSpeed *= 0.25f;
         verticalSpeed = Mathf.Max(verticalSpeed - 22f * dt, -20f);
+        landingPlatform = null;
         var flags = motor.Move((heading * moveSpeed + Vector3.up * verticalSpeed) * dt);
+        if (resetting) return;
         if ((flags & CollisionFlags.Above) != 0 && verticalSpeed > 0f) verticalSpeed = 0f;
 
         bool landed = verticalSpeed <= 0f && (flags & CollisionFlags.Below) != 0;
-        if (!grounded && landed && action is not (Pose.Hit or Pose.GuardHit or Pose.Dizzy))
+        if (!grounded && landed)
             StartAction(Pose.Land, 0.18f);
         wasGrounded = landed;
-        surface = null;
-        if (landed && Physics.Raycast(transform.position + Vector3.up * 0.35f, Vector3.down,
-                out var floor, 0.75f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) &&
-            floor.collider != motor)
+        platform = landed ? landingPlatform : null;
+        if (platform != null)
         {
-            surface = floor.transform;
-            carriedPoint = surface.InverseTransformPoint(transform.position);
+            previousAnchorPosition = transform.position;
+            platformAnchor = platform.InverseTransformPoint(previousAnchorPosition);
         }
-
-        if (immunity <= 0f && TouchingHazard())
+        if (TouchingHazard())
         {
-            immunity = 1.15f;
-            queuedAttack = false;
-            if (guard) StartAction(Pose.GuardHit, 0.35f);
-            else
-            {
-                consecutiveHits++;
-                if (consecutiveHits % 3 == 0) StartAction(Pose.Dizzy, 0.65f);
-                else StartAction(Pose.Hit, 0.35f);
-            }
+            BeginDeath();
+            return;
         }
 
         Pose locomotion = Pose.Idle;
@@ -240,20 +239,36 @@ public sealed class CoursePlayerController : MonoBehaviour
         view.transform.rotation = Quaternion.LookRotation(focus - view.transform.position, Vector3.up);
     }
 
+    private void OnControllerColliderHit(ControllerColliderHit hit)
+    {
+        if (lethalColliders.Contains(hit.collider))
+        {
+            BeginDeath();
+            return;
+        }
+        if (hit.normal.y > 0.48f && hit.moveDirection.y < 0f && rideableColliders.Contains(hit.collider))
+            landingPlatform = hit.transform;
+    }
+
     private bool TouchingHazard()
     {
-        Vector3 foot = transform.position + Vector3.up * (motor.radius + 0.08f);
-        Vector3 head = transform.position + Vector3.up * (motor.height - motor.radius - 0.04f);
-        int count = Physics.OverlapCapsuleNonAlloc(foot, head, motor.radius * 0.88f, nearby,
-            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
+        float radius = motor.radius;
+        Vector3 foot = transform.position + Vector3.up * radius;
+        Vector3 head = transform.position + Vector3.up * (motor.height - radius);
+        int count = Physics.OverlapCapsuleNonAlloc(foot, head, radius + motor.skinWidth, nearby,
+            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
         for (int i = 0; i < count; i++)
-        {
-            var hit = nearby[i];
-            if (!hit.isTrigger) continue;
-            foreach (var hazard in hazards)
-                if (hit == hazard) return true;
-        }
+            if (lethalColliders.Contains(nearby[i])) return true;
         return false;
+    }
+
+    private void BeginDeath()
+    {
+        if (resetting) return;
+        resetting = true;
+        platform = null;
+        queuedAttack = false;
+        StartAction(Pose.Die, 0.65f);
     }
 
     private void Attack()
@@ -283,12 +298,11 @@ public sealed class CoursePlayerController : MonoBehaviour
         motor.enabled = false;
         transform.SetPositionAndRotation(spawn, spawnFacing);
         motor.enabled = true;
-        surface = null;
+        platform = null;
+        landingPlatform = null;
         jumps = 0;
         verticalSpeed = -2f;
-        immunity = 1f;
         battle = 0f;
-        consecutiveHits = 0;
         wasGrounded = false;
         resetting = false;
         queuedAttack = false;
