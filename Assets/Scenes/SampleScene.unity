@@ -3655,6 +3655,7 @@ GameObject:
   - component: {fileID: 732699255}
   - component: {fileID: 2100000002}
   - component: {fileID: 2100000003}
+  - component: {fileID: 2100000006}
   m_Layer: 0
   m_Name: Props_2a
   m_TagString: Untagged
@@ -6270,6 +6271,7 @@ GameObject:
   - component: {fileID: 1142847481}
   - component: {fileID: 1142847480}
   - component: {fileID: 1142847479}
+  - component: {fileID: 1142847482}
   m_Layer: 0
   m_Name: C_Props_8
   m_TagString: Untagged
@@ -6350,6 +6352,28 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!64 &1142847482
+MeshCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1142847478}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 5
+  m_Convex: 0
+  m_CookingOptions: 30
+  m_Mesh: {fileID: 45104159081862169, guid: f184ba4911fbaaa4195a4f967a69e3bf, type: 3}
 --- !u!1 &1159191975
 GameObject:
   m_ObjectHideFlags: 0
@@ -8708,6 +8732,7 @@ GameObject:
   - component: {fileID: 1654550453}
   - component: {fileID: 1654550452}
   - component: {fileID: 1654550451}
+  - component: {fileID: 1654550454}
   m_Layer: 0
   m_Name: C_Props_6
   m_TagString: Untagged
@@ -8788,6 +8813,28 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!64 &1654550454
+MeshCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1654550450}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 5
+  m_Convex: 0
+  m_CookingOptions: 30
+  m_Mesh: {fileID: -2613476925639860158, guid: f184ba4911fbaaa4195a4f967a69e3bf, type: 3}
 --- !u!1 &1655847220
 GameObject:
   m_ObjectHideFlags: 0
@@ -8888,6 +8935,8 @@ MonoBehaviour:
   - {fileID: 1138474842}
   - {fileID: 746042901}
   - {fileID: 2100000003}
+  - {fileID: 1142847482}
+  hitReactionObstacle: {fileID: 1654550454}
   rideablePlatforms:
   - {fileID: 2100000007}
   - {fileID: 2100000025}
@@ -11792,6 +11841,18 @@ MeshCollider:
   m_Convex: 0
   m_CookingOptions: 30
   m_Mesh: {fileID: 491143407260242397, guid: f184ba4911fbaaa4195a4f967a69e3bf, type: 3}
+--- !u!114 &2100000006
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 732699253}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f48cb10f201992d47b88e693d6b57a7c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SpikePlateContact
 --- !u!64 &2100000007
 MeshCollider:
   m_ObjectHideFlags: 0

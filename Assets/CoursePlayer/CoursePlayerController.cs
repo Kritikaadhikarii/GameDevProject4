@@ -18,6 +18,7 @@ public sealed class CoursePlayerController : MonoBehaviour
     [SerializeField] private Camera view;
     [SerializeField] private AnimationClip[] clips;
     [SerializeField] private Collider[] hazards;
+    [SerializeField] private Collider hitReactionObstacle;
     [SerializeField] private Collider[] rideablePlatforms;
 
     private readonly Collider[] nearby = new Collider[128];
@@ -60,6 +61,8 @@ public sealed class CoursePlayerController : MonoBehaviour
     private bool wasGrounded;
     private bool wasCharging;
     private bool resetting;
+    private bool touchingHitObstacle;
+    private bool touchedHitObstacleLastFrame;
 
     public void Configure(Animator character, Camera camera, AnimationClip[] animationClips, Collider[] courseHazards)
     {
@@ -123,6 +126,7 @@ public sealed class CoursePlayerController : MonoBehaviour
         bool charge = keys?.qKey.isPressed == true || pad?.rightShoulder.isPressed == true;
 
         Physics.SyncTransforms();
+        touchingHitObstacle = false;
         battle = Mathf.Max(0f, battle - dt);
         actionTime -= dt;
 
@@ -232,6 +236,13 @@ public sealed class CoursePlayerController : MonoBehaviour
             return;
         }
 
+        if (touchingHitObstacle && !touchedHitObstacleLastFrame)
+        {
+            queuedAttack = false;
+            StartAction(Pose.Hit);
+        }
+        touchedHitObstacleLastFrame = touchingHitObstacle;
+
         Pose locomotion = Pose.Idle;
         if (!landed) locomotion = Pose.JumpAir;
         else if (guard)
@@ -338,9 +349,11 @@ public sealed class CoursePlayerController : MonoBehaviour
 
     private void OnControllerColliderHit(ControllerColliderHit hit)
     {
+        if (hit.collider == hitReactionObstacle) touchingHitObstacle = true;
         if (lethalColliders.Contains(hit.collider))
         {
-            BeginDeath();
+            if (!hit.collider.TryGetComponent(out SpikePlateContact spikePlate) || spikePlate.IsExposedContact(hit.point))
+                BeginDeath();
             return;
         }
         if (hit.normal.y > 0.48f && hit.moveDirection.y < 0f && rideableColliders.Contains(hit.collider))
@@ -355,7 +368,14 @@ public sealed class CoursePlayerController : MonoBehaviour
         int count = Physics.OverlapCapsuleNonAlloc(foot, head, radius + motor.skinWidth, nearby,
             Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
         for (int i = 0; i < count; i++)
-            if (lethalColliders.Contains(nearby[i])) return true;
+        {
+            var collider = nearby[i];
+            if (collider == hitReactionObstacle) touchingHitObstacle = true;
+            if (!lethalColliders.Contains(collider)) continue;
+            if (!collider.TryGetComponent(out SpikePlateContact spikePlate) ||
+                spikePlate.TouchesExposedSpikes(transform.position, motor.height, radius))
+                return true;
+        }
         return false;
     }
 
@@ -403,6 +423,8 @@ public sealed class CoursePlayerController : MonoBehaviour
         battle = 0f;
         wasGrounded = false;
         resetting = false;
+        touchingHitObstacle = false;
+        touchedHitObstacleLastFrame = false;
         queuedAttack = false;
         StartAction(Pose.GetUp, 0.55f);
         ResetCamera();
