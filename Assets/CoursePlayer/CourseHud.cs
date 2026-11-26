@@ -1,0 +1,101 @@
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.UI;
+
+[DefaultExecutionOrder(-100)]
+public sealed class CourseHud : MonoBehaviour
+{
+    [SerializeField] private CoursePlayerController player;
+    [SerializeField] private Text timerLabel;
+    [SerializeField] private Text fallsLabel;
+    [SerializeField] private GameObject deathNotice;
+    [SerializeField] private GameObject pausePanel;
+    [SerializeField] private Button pauseButton;
+    [SerializeField] private Button resumeButton;
+    [SerializeField] private Button restartButton;
+    [SerializeField] private Button closeButton;
+
+    private float elapsed;
+    private float scaleBeforePause;
+    private int displayedSeconds = -1;
+    private int displayedFalls = -1;
+    private bool paused;
+    private static int transitionFrame = -1;
+
+    public static bool SuppressesGameplay => Time.timeScale == 0f || transitionFrame == Time.frameCount;
+
+    private void OnEnable()
+    {
+        pauseButton.onClick.AddListener(TogglePause);
+        resumeButton.onClick.AddListener(Resume);
+        restartButton.onClick.AddListener(Restart);
+        closeButton.onClick.AddListener(Resume);
+    }
+
+    private void OnDisable()
+    {
+        pauseButton.onClick.RemoveListener(TogglePause);
+        resumeButton.onClick.RemoveListener(Resume);
+        restartButton.onClick.RemoveListener(Restart);
+        closeButton.onClick.RemoveListener(Resume);
+        if (paused) SetPaused(false);
+    }
+
+    private void Update()
+    {
+        var keys = Keyboard.current;
+        bool pauseKey = keys != null && (keys.escapeKey.wasPressedThisFrame ||
+            keys.pKey.wasPressedThisFrame && !keys.ctrlKey.isPressed);
+        if (pauseKey || Gamepad.current?.startButton.wasPressedThisFrame == true)
+            TogglePause();
+
+        if (!paused && transitionFrame != Time.frameCount) elapsed += Time.deltaTime;
+        RefreshHud();
+    }
+
+    private void RefreshHud()
+    {
+        int seconds = Mathf.FloorToInt(elapsed);
+        if (displayedSeconds != seconds)
+        {
+            displayedSeconds = seconds;
+            timerLabel.text = $"{seconds / 60:D2}:{seconds % 60:D2}";
+        }
+
+        if (displayedFalls != player.DeathCount)
+        {
+            displayedFalls = player.DeathCount;
+            fallsLabel.text = $"Deaths  {displayedFalls}";
+        }
+
+        bool showDeath = player.IsRespawning && !paused;
+        if (deathNotice.activeSelf != showDeath) deathNotice.SetActive(showDeath);
+    }
+
+    public void TogglePause() => SetPaused(!paused);
+
+    private void Resume() => SetPaused(false);
+
+    private void Restart()
+    {
+        Resume();
+        elapsed = 0f;
+        player.RestartRun();
+        RefreshHud();
+    }
+
+    private void SetPaused(bool value)
+    {
+        if (paused == value) return;
+        paused = value;
+        transitionFrame = Time.frameCount;
+        if (paused) scaleBeforePause = Time.timeScale;
+        Time.timeScale = paused ? 0f : scaleBeforePause;
+        pausePanel.SetActive(paused);
+        pauseButton.interactable = !paused;
+        if (EventSystem.current != null)
+            EventSystem.current.SetSelectedGameObject(paused ? resumeButton.gameObject : null);
+    }
+}
+

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.EventSystems;
 
 [DefaultExecutionOrder(100)]
 [RequireComponent(typeof(CharacterController))]
@@ -64,6 +65,15 @@ public sealed class CoursePlayerController : MonoBehaviour
     private bool touchingHitObstacle;
     private bool touchedHitObstacleLastFrame;
 
+    public int DeathCount { get; private set; }
+    public bool IsRespawning => resetting;
+
+    public void RestartRun()
+    {
+        DeathCount = 0;
+        Respawn();
+    }
+
     public void Configure(Animator character, Camera camera, AnimationClip[] animationClips, Collider[] courseHazards)
     {
         animator = character;
@@ -96,6 +106,8 @@ public sealed class CoursePlayerController : MonoBehaviour
 
     private void Update()
     {
+        if (CourseHud.SuppressesGameplay) return;
+
         var keys = Keyboard.current;
         var mouse = Mouse.current;
         var pad = Gamepad.current;
@@ -121,8 +133,9 @@ public sealed class CoursePlayerController : MonoBehaviour
         bool walk = keys?.leftCtrlKey.isPressed == true;
         bool jump = keys?.spaceKey.wasPressedThisFrame == true || pad?.buttonSouth.wasPressedThisFrame == true;
         bool guard = keys?.fKey.isPressed == true || pad?.leftShoulder.isPressed == true;
-        bool attack = keys?.jKey.wasPressedThisFrame == true || mouse?.leftButton.wasPressedThisFrame == true ||
-                      pad?.buttonWest.wasPressedThisFrame == true;
+        bool mouseAttack = mouse?.leftButton.wasPressedThisFrame == true &&
+                           EventSystem.current?.IsPointerOverGameObject() != true;
+        bool attack = keys?.jKey.wasPressedThisFrame == true || mouseAttack || pad?.buttonWest.wasPressedThisFrame == true;
         bool charge = keys?.qKey.isPressed == true || pad?.rightShoulder.isPressed == true;
 
         Physics.SyncTransforms();
@@ -302,7 +315,10 @@ public sealed class CoursePlayerController : MonoBehaviour
         zoomDistance = Mathf.SmoothDamp(zoomDistance, targetDistance, ref zoomVelocity, 0.18f, Mathf.Infinity, dt);
     }
 
-    private void LateUpdate() => PlaceCamera(false);
+    private void LateUpdate()
+    {
+        if (!CourseHud.SuppressesGameplay) PlaceCamera(false);
+    }
 
     private void ResetCamera()
     {
@@ -383,6 +399,7 @@ public sealed class CoursePlayerController : MonoBehaviour
     {
         if (resetting) return;
         resetting = true;
+        DeathCount++;
         platform = null;
         queuedAttack = false;
         StartAction(Pose.Die, 0.65f);
