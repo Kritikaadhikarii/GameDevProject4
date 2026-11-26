@@ -44,6 +44,8 @@ public sealed class CoursePlayerController : MonoBehaviour
     private Pose? action;
     private float actionTime;
     private float verticalSpeed;
+    private Vector3 springMomentum;
+    private SpringLaunchPad springPad;
     private float battle;
     private float pitch = DefaultPitch;
     private float yaw;
@@ -70,11 +72,23 @@ public sealed class CoursePlayerController : MonoBehaviour
     private void Awake()
     {
         motor = GetComponent<CharacterController>();
-        lethalColliders = new HashSet<Collider>(hazards);
-        rideableColliders = new HashSet<Collider>(rideablePlatforms ?? System.Array.Empty<Collider>());
+        CacheCourseColliders();
         spawn = transform.position;
         spawnFacing = transform.rotation;
         ResetCamera();
+    }
+
+    private void OnEnable()
+    {
+        if (lethalColliders == null) CacheCourseColliders();
+    }
+
+    private void CacheCourseColliders()
+    {
+        lethalColliders = new HashSet<Collider>(hazards);
+        rideableColliders = new HashSet<Collider>(rideablePlatforms ?? System.Array.Empty<Collider>());
+        foreach (var rideable in rideableColliders)
+            if (rideable != null && rideable.TryGetComponent(out springPad)) break;
     }
 
     private void Update()
@@ -137,6 +151,7 @@ public sealed class CoursePlayerController : MonoBehaviour
         bool grounded = wasGrounded;
         if (grounded)
         {
+            springMomentum = Vector3.zero;
             if (verticalSpeed < 0f) verticalSpeed = -2f;
             jumps = 0;
         }
@@ -185,13 +200,25 @@ public sealed class CoursePlayerController : MonoBehaviour
             moveSpeed *= 0.25f;
         verticalSpeed = Mathf.Max(verticalSpeed - 22f * dt, -20f);
         landingPlatform = null;
-        var flags = motor.Move((heading * moveSpeed + Vector3.up * verticalSpeed) * dt);
+        var flags = motor.Move((heading * moveSpeed + springMomentum + Vector3.up * verticalSpeed) * dt);
+        springMomentum *= Mathf.Exp(-0.52f * dt);
         if (resetting) return;
         if ((flags & CollisionFlags.Above) != 0 && verticalSpeed > 0f) verticalSpeed = 0f;
 
         bool landed = verticalSpeed <= 0f && (flags & CollisionFlags.Below) != 0;
-        if (!grounded && landed)
+        if (verticalSpeed <= 0f && springPad != null && springPad.isActiveAndEnabled && springPad.IsUnderFoot(transform.position))
+        {
+            Vector3 launch = springPad.Launch();
+            verticalSpeed = launch.y;
+            springMomentum = new Vector3(launch.x, 0f, launch.z);
+            jumps = 1;
+            StartAction(Pose.SpinJump, 0.42f);
+            landed = false;
+        }
+        else if (!grounded && landed)
+        {
             StartAction(Pose.Land, 0.18f);
+        }
         wasGrounded = landed;
         platform = landed ? landingPlatform : null;
         if (platform != null)
@@ -372,6 +399,7 @@ public sealed class CoursePlayerController : MonoBehaviour
         landingPlatform = null;
         jumps = 0;
         verticalSpeed = -2f;
+        springMomentum = Vector3.zero;
         battle = 0f;
         wasGrounded = false;
         resetting = false;
