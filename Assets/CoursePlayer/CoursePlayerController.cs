@@ -31,6 +31,7 @@ public sealed class CoursePlayerController : MonoBehaviour
     private Vector3 previousAnchorPosition;
     private readonly RaycastHit[] cameraHits = new RaycastHit[16];
     private CharacterController motor;
+    private CourseFeedback feedback;
     private Vector3 spawn;
     private Quaternion spawnFacing;
     private const float DefaultPitch = 36f;
@@ -85,6 +86,7 @@ public sealed class CoursePlayerController : MonoBehaviour
     private void Awake()
     {
         motor = GetComponent<CharacterController>();
+        feedback = GetComponent<CourseFeedback>();
         CacheCourseColliders();
         spawn = transform.position;
         spawnFacing = transform.rotation;
@@ -204,6 +206,7 @@ public sealed class CoursePlayerController : MonoBehaviour
             jumps = grounded ? 1 : 2;
             grounded = false;
             StartAction(jumps == 1 ? Pose.JumpStart : (sprint ? Pose.SpinJump : Pose.DoubleJump), 0.28f);
+            feedback?.Play(CourseFeedback.Cue.Jump);
         }
 
         Quaternion viewHeading = Quaternion.Euler(0f, yaw, 0f);
@@ -230,11 +233,13 @@ public sealed class CoursePlayerController : MonoBehaviour
             springMomentum = new Vector3(launch.x, 0f, launch.z);
             jumps = 1;
             StartAction(Pose.SpinJump, 0.42f);
+            feedback?.Play(CourseFeedback.Cue.Spring);
             landed = false;
         }
         else if (!grounded && landed)
         {
             StartAction(Pose.Land, 0.18f);
+            feedback?.Play(CourseFeedback.Cue.Land);
         }
         wasGrounded = landed;
         platform = landed ? landingPlatform : null;
@@ -253,6 +258,7 @@ public sealed class CoursePlayerController : MonoBehaviour
         {
             queuedAttack = false;
             StartAction(Pose.Hit);
+            feedback?.Play(CourseFeedback.Cue.Hit);
         }
         touchedHitObstacleLastFrame = touchingHitObstacle;
 
@@ -400,6 +406,7 @@ public sealed class CoursePlayerController : MonoBehaviour
         if (resetting) return;
         resetting = true;
         DeathCount++;
+        feedback?.Play(CourseFeedback.Cue.Fall);
         platform = null;
         queuedAttack = false;
         StartAction(Pose.Die, 0.65f);
@@ -444,6 +451,7 @@ public sealed class CoursePlayerController : MonoBehaviour
         touchedHitObstacleLastFrame = false;
         queuedAttack = false;
         StartAction(Pose.GetUp, 0.55f);
+        feedback?.Play(CourseFeedback.Cue.Return);
         ResetCamera();
     }
 

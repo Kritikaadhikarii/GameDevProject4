@@ -18,6 +18,7 @@ public sealed class CourseHud : MonoBehaviour
 
     private float elapsed;
     private float scaleBeforePause;
+    private bool audioWasPaused;
     private int displayedSeconds = -1;
     private int displayedFalls = -1;
     private bool paused;
@@ -90,7 +91,12 @@ public sealed class CourseHud : MonoBehaviour
         if (paused == value) return;
         paused = value;
         transitionFrame = Time.frameCount;
-        if (paused) scaleBeforePause = Time.timeScale;
+        if (paused)
+        {
+            scaleBeforePause = Time.timeScale;
+            audioWasPaused = AudioListener.pause;
+        }
+        AudioListener.pause = paused || audioWasPaused;
         Time.timeScale = paused ? 0f : scaleBeforePause;
         pausePanel.SetActive(paused);
         pauseButton.interactable = !paused;
