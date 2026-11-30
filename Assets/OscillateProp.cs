@@ -12,6 +12,13 @@ public sealed class OscillateProp : MonoBehaviour
     private Quaternion startRotation;
     private float elapsed;
 
+    public void Configure(Vector3 offset, float period, bool fromEndpoint)
+    {
+        offsetInParentSpace = offset;
+        periodSeconds = period;
+        startAtEndpoint = fromEndpoint;
+    }
+
     private void OnEnable()
     {
         startPosition = transform.localPosition;

@@ -9,6 +9,7 @@ public sealed class CourseHud : MonoBehaviour
     [SerializeField] private CoursePlayerController player;
     [SerializeField] private Text timerLabel;
     [SerializeField] private Text fallsLabel;
+    [SerializeField] private Text stageLabel;
     [SerializeField] private GameObject deathNotice;
     [SerializeField] private GameObject pausePanel;
     [SerializeField] private Button pauseButton;
@@ -51,7 +52,7 @@ public sealed class CourseHud : MonoBehaviour
         if (pauseKey || Gamepad.current?.startButton.wasPressedThisFrame == true)
             TogglePause();
 
-        if (!paused && transitionFrame != Time.frameCount) elapsed += Time.deltaTime;
+        if (!paused && !player.IsCourseComplete && transitionFrame != Time.frameCount) elapsed += Time.deltaTime;
         RefreshHud();
     }
 
@@ -70,8 +71,15 @@ public sealed class CourseHud : MonoBehaviour
             fallsLabel.text = $"Deaths  {displayedFalls}";
         }
 
+        if (stageLabel != null && stageLabel.text != player.CourseStatus) stageLabel.text = player.CourseStatus;
         bool showDeath = player.IsRespawning && !paused;
         if (deathNotice.activeSelf != showDeath) deathNotice.SetActive(showDeath);
+        if (showDeath)
+        {
+            var label = deathNotice.GetComponentInChildren<Text>();
+            string message = player.HasCourseCheckpoint ? "Returning to checkpoint…" : "Returning to start…";
+            if (label.text != message) label.text = message;
+        }
     }
 
     public void TogglePause() => SetPaused(!paused);

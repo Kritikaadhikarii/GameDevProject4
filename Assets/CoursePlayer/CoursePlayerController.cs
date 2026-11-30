@@ -34,6 +34,9 @@ public sealed class CoursePlayerController : MonoBehaviour
     private CourseFeedback feedback;
     private Vector3 spawn;
     private Quaternion spawnFacing;
+    private Vector3 checkpoint;
+    private Quaternion checkpointFacing;
+    private CourseExpansion expansion;
     private const float DefaultPitch = 36f;
     private const float DefaultDistance = 6.4f;
     private const float OrbitSmoothTime = 0.085f;
@@ -68,11 +71,37 @@ public sealed class CoursePlayerController : MonoBehaviour
 
     public int DeathCount { get; private set; }
     public bool IsRespawning => resetting;
+    public string CourseStatus => expansion != null ? expansion.Status : "";
+    public bool IsCourseComplete => expansion != null && expansion.Complete;
+    public bool HasCourseCheckpoint => expansion != null && expansion.HasCheckpoint;
+
+    public void AttachExpansion(CourseExpansion course) => expansion = course;
+
+    public void RegisterExpansionContacts(IEnumerable<Collider> lethal, IEnumerable<Collider> rideable)
+    {
+        lethalColliders.UnionWith(lethal);
+        rideableColliders.UnionWith(rideable);
+    }
+
+    public void SetCourseCheckpoint(Vector3 position, Quaternion facing, bool travel)
+    {
+        checkpoint = position;
+        checkpointFacing = facing;
+        if (travel) Respawn();
+        else feedback?.Play(CourseFeedback.Cue.Return);
+    }
+
+    public void CelebrateCourseFinish()
+    {
+        StartAction(Pose.Victory);
+        feedback?.Play(CourseFeedback.Cue.Return);
+    }
 
     public void RestartRun()
     {
         DeathCount = 0;
-        Respawn();
+        expansion?.ResetRoute();
+        SetCourseCheckpoint(spawn, spawnFacing, true);
     }
 
     public void Configure(Animator character, Camera camera, AnimationClip[] animationClips, Collider[] courseHazards)
@@ -90,6 +119,8 @@ public sealed class CoursePlayerController : MonoBehaviour
         CacheCourseColliders();
         spawn = transform.position;
         spawnFacing = transform.rotation;
+        checkpoint = spawn;
+        checkpointFacing = spawnFacing;
         ResetCamera();
     }
 
@@ -328,7 +359,7 @@ public sealed class CoursePlayerController : MonoBehaviour
 
     private void ResetCamera()
     {
-        yaw = targetYaw = spawnFacing.eulerAngles.y;
+        yaw = targetYaw = checkpointFacing.eulerAngles.y;
         pitch = targetPitch = DefaultPitch;
         yawVelocity = pitchVelocity = clearanceVelocity = 0f;
         focusVelocity = Vector3.zero;
@@ -379,7 +410,10 @@ public sealed class CoursePlayerController : MonoBehaviour
             return;
         }
         if (hit.normal.y > 0.48f && hit.moveDirection.y < 0f && rideableColliders.Contains(hit.collider))
+        {
             landingPlatform = hit.transform;
+            if (hit.collider.TryGetComponent(out CrumblePlatform crumble)) crumble.Arm();
+        }
     }
 
     private bool TouchingHazard()
@@ -437,7 +471,7 @@ public sealed class CoursePlayerController : MonoBehaviour
     private void Respawn()
     {
         motor.enabled = false;
-        transform.SetPositionAndRotation(spawn, spawnFacing);
+        transform.SetPositionAndRotation(checkpoint, checkpointFacing);
         motor.enabled = true;
         platform = null;
         landingPlatform = null;
