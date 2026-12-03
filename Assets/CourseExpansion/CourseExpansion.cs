@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 public sealed class CourseExpansion : MonoBehaviour
 {
@@ -39,11 +40,13 @@ public sealed class CourseExpansion : MonoBehaviour
     [SerializeField, HideInInspector] private List<Collider> platforms = new List<Collider>();
     [SerializeField, HideInInspector] private List<CrumblePlatform> fallingPath = new List<CrumblePlatform>();
     [SerializeField, HideInInspector] private bool hasSavedLayout;
+    private CourseRewardSafe[] rewards;
     private int stage = -1;
     private int nextGate;
     private bool crossingToNext;
     private bool complete;
 
+    public string RewardPrompt { get; private set; }
     public bool Complete => complete;
     public bool HasCheckpoint => stage >= 0;
     public string Status { get; private set; } = EntryStatus;
@@ -51,6 +54,7 @@ public sealed class CourseExpansion : MonoBehaviour
     private void Start()
     {
         player.AttachExpansion(this);
+        rewards = GetComponentsInChildren<CourseRewardSafe>();
         if (!hasSavedLayout) BuildCoast();
         player.RegisterExpansionContacts(hazards, platforms);
     }
@@ -66,7 +70,10 @@ public sealed class CourseExpansion : MonoBehaviour
 
     private void Update()
     {
-        if (CourseHud.SuppressesGameplay || player.IsRespawning || complete) return;
+        RewardPrompt = null;
+        if (CourseHud.SuppressesGameplay || player.IsRespawning) return;
+        HandleRewardInteraction();
+        if (complete) return;
         Vector3 position = player.transform.position;
         if (stage < 0)
         {
@@ -108,7 +115,9 @@ public sealed class CourseExpansion : MonoBehaviour
         crossingToNext = false;
         complete = false;
         Status = EntryStatus;
+        RewardPrompt = null;
         foreach (var block in fallingPath) block.Restore();
+        foreach (var reward in rewards) reward.ResetReward();
     }
 
     private void OpenStage(int index)
@@ -118,6 +127,32 @@ public sealed class CourseExpansion : MonoBehaviour
         crossingToNext = false;
         UpdateStageStatus();
         player.SetCourseCheckpoint(StageOrigin(index) + LaneSpawn(0), Facing(0), false);
+    }
+
+    private void HandleRewardInteraction()
+    {
+        CourseRewardSafe closest = null;
+        float bestDistance = 2.4f * 2.4f;
+        foreach (var reward in rewards)
+        {
+            if (reward.IsOpen || reward.Milestone == CourseRewardSafe.FinishMilestone && !complete) continue;
+            Vector3 offset = reward.transform.position - player.transform.position;
+            float distance = offset.sqrMagnitude;
+            if (Mathf.Abs(offset.y) > 1.3f || distance >= bestDistance) continue;
+            bestDistance = distance;
+            closest = reward;
+        }
+
+        if (closest == null) return;
+        var keyboard = Keyboard.current;
+        var gamepad = Gamepad.current;
+        if (keyboard?.eKey.wasPressedThisFrame == true || gamepad?.buttonNorth.wasPressedThisFrame == true)
+        {
+            closest.Open();
+            return;
+        }
+
+        RewardPrompt = gamepad != null ? "E / top face button  |  Open safe" : "E  |  Open safe";
     }
 
     private void UpdateStageStatus() => Status = $"{stage + 1}/5  {Names[stage]}  |  Leg {nextGate + 1}/3";

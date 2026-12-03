@@ -72,6 +72,7 @@ public sealed class CoursePlayerController : MonoBehaviour
     public int DeathCount { get; private set; }
     public bool IsRespawning => resetting;
     public string CourseStatus => expansion != null ? expansion.Status : "";
+    public string RewardPrompt => expansion?.RewardPrompt;
     public bool IsCourseComplete => expansion != null && expansion.Complete;
     public bool HasCourseCheckpoint => expansion != null && expansion.HasCheckpoint;
 

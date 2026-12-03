@@ -71,13 +71,16 @@ public sealed class CourseHud : MonoBehaviour
             fallsLabel.text = $"Deaths  {displayedFalls}";
         }
 
-        if (stageLabel != null && stageLabel.text != player.CourseStatus) stageLabel.text = player.CourseStatus;
+        string stageMessage = !SuppressesGameplay && !player.IsRespawning
+            ? player.RewardPrompt ?? player.CourseStatus
+            : player.CourseStatus;
+        if (stageLabel != null && stageLabel.text != stageMessage) stageLabel.text = stageMessage;
         bool showDeath = player.IsRespawning && !paused;
         if (deathNotice.activeSelf != showDeath) deathNotice.SetActive(showDeath);
         if (showDeath)
         {
             var label = deathNotice.GetComponentInChildren<Text>();
-            string message = player.HasCourseCheckpoint ? "Returning to checkpoint…" : "Returning to start…";
+            string message = player.HasCourseCheckpoint ? "Returning to checkpointï¿½" : "Returning to startï¿½";
             if (label.text != message) label.text = message;
         }
     }
