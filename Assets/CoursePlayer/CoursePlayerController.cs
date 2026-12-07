@@ -37,6 +37,7 @@ public sealed class CoursePlayerController : MonoBehaviour
     private Vector3 checkpoint;
     private Quaternion checkpointFacing;
     private CourseExpansion expansion;
+    [SerializeField] private CourseTutorial tutorial;
     private const float DefaultPitch = 36f;
     private const float DefaultDistance = 6.4f;
     private const float OrbitSmoothTime = 0.085f;
@@ -75,10 +76,10 @@ public sealed class CoursePlayerController : MonoBehaviour
 
     public int DeathCount { get; private set; }
     public bool IsRespawning => resetting;
-    public string CourseStatus => expansion != null ? expansion.Status : "";
+    public string CourseStatus => tutorial != null ? tutorial.Instruction : expansion != null ? expansion.Status : "";
     public string RewardPrompt => expansion?.RewardPrompt;
     public bool IsCourseComplete => expansion != null && expansion.Complete;
-    public bool HasCourseCheckpoint => expansion != null && expansion.HasCheckpoint;
+    public bool HasCourseCheckpoint => tutorial != null ? tutorial.HasCheckpoint : expansion != null && expansion.HasCheckpoint;
 
     public void AttachExpansion(CourseExpansion course) => expansion = course;
 
@@ -106,6 +107,7 @@ public sealed class CoursePlayerController : MonoBehaviour
     {
         DeathCount = 0;
         expansion?.ResetRoute();
+        tutorial?.ResetTraining();
         SetCourseCheckpoint(spawn, spawnFacing, true);
     }
 
