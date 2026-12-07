@@ -4,7 +4,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 [DefaultExecutionOrder(-100)]
-public sealed class CourseHud : MonoBehaviour
+public sealed partial class CourseHud : MonoBehaviour
 {
     [SerializeField] private CoursePlayerController player;
     [SerializeField] private Text timerLabel;
@@ -26,6 +26,8 @@ public sealed class CourseHud : MonoBehaviour
     private static int transitionFrame = -1;
 
     public static bool SuppressesGameplay => Time.timeScale == 0f || transitionFrame == Time.frameCount;
+
+    private void Awake() => BuildMenuPages();
 
     private void OnEnable()
     {
@@ -50,7 +52,10 @@ public sealed class CourseHud : MonoBehaviour
         bool pauseKey = keys != null && (keys.escapeKey.wasPressedThisFrame ||
             keys.pKey.wasPressedThisFrame && !keys.ctrlKey.isPressed);
         if (pauseKey || Gamepad.current?.startButton.wasPressedThisFrame == true)
-            TogglePause();
+        {
+            if (paused && menuPage.activeSelf) ShowPauseHome();
+            else TogglePause();
+        }
 
         if (!paused && !player.IsCourseComplete && transitionFrame != Time.frameCount) elapsed += Time.deltaTime;
         RefreshHud();
@@ -110,6 +115,7 @@ public sealed class CourseHud : MonoBehaviour
         AudioListener.pause = paused || audioWasPaused;
         Time.timeScale = paused ? 0f : scaleBeforePause;
         pausePanel.SetActive(paused);
+        if (!paused) ShowPauseHome();
         pauseButton.interactable = !paused;
         if (EventSystem.current != null)
             EventSystem.current.SetSelectedGameObject(paused ? resumeButton.gameObject : null);

@@ -49,6 +49,8 @@ public sealed class CoursePlayerController : MonoBehaviour
     private Pose current = (Pose)(-1);
     private Pose? action;
     private float actionTime;
+    private Vector3 originalVisualScale;
+    private float movementMultiplier = 1f;
     private float verticalSpeed;
     private Vector3 springMomentum;
     private SpringLaunchPad springPad;
@@ -68,6 +70,8 @@ public sealed class CoursePlayerController : MonoBehaviour
     private bool resetting;
     private bool touchingHitObstacle;
     private bool touchedHitObstacleLastFrame;
+
+    public float CameraSensitivity { get; set; } = 1f;
 
     public int DeathCount { get; private set; }
     public bool IsRespawning => resetting;
@@ -116,6 +120,7 @@ public sealed class CoursePlayerController : MonoBehaviour
     private void Awake()
     {
         motor = GetComponent<CharacterController>();
+        originalVisualScale = animator.transform.localScale;
         feedback = GetComponent<CourseFeedback>();
         CacheCourseColliders();
         spawn = transform.position;
@@ -252,7 +257,7 @@ public sealed class CoursePlayerController : MonoBehaviour
             moveSpeed *= 0.25f;
         verticalSpeed = Mathf.Max(verticalSpeed - 22f * dt, -20f);
         landingPlatform = null;
-        var flags = motor.Move((heading * moveSpeed + springMomentum + Vector3.up * verticalSpeed) * dt);
+        var flags = motor.Move((heading * (moveSpeed * movementMultiplier) + springMomentum + Vector3.up * verticalSpeed) * dt);
         springMomentum *= Mathf.Exp(-0.52f * dt);
         if (resetting) return;
         if ((flags & CollisionFlags.Above) != 0 && verticalSpeed > 0f) verticalSpeed = 0f;
@@ -313,7 +318,7 @@ public sealed class CoursePlayerController : MonoBehaviour
         {
             if (mouse.rightButton.isPressed)
             {
-                Vector2 look = mouse.delta.ReadValue();
+                Vector2 look = mouse.delta.ReadValue() * CameraSensitivity;
                 targetYaw += look.x * 0.19f;
                 targetPitch -= look.y * 0.16f;
             }
@@ -326,7 +331,7 @@ public sealed class CoursePlayerController : MonoBehaviour
 
         if (pad != null)
         {
-            Vector2 look = pad.rightStick.ReadValue();
+            Vector2 look = pad.rightStick.ReadValue() * CameraSensitivity;
             targetYaw += look.x * 135f * dt;
             targetPitch -= look.y * 105f * dt;
             if (pad.dpad.left.wasPressedThisFrame) targetDistance -= 0.65f;
@@ -335,8 +340,8 @@ public sealed class CoursePlayerController : MonoBehaviour
 
         if (keys != null)
         {
-            targetYaw += Axis(keys.rightBracketKey.isPressed, keys.leftBracketKey.isPressed) * 105f * dt;
-            targetPitch += Axis(keys.pageUpKey.isPressed, keys.pageDownKey.isPressed) * 75f * dt;
+            targetYaw += Axis(keys.rightBracketKey.isPressed, keys.leftBracketKey.isPressed) * 105f * dt * CameraSensitivity;
+            targetPitch += Axis(keys.pageUpKey.isPressed, keys.pageDownKey.isPressed) * 75f * dt * CameraSensitivity;
         }
 
         if (keys?.cKey.wasPressedThisFrame == true || pad?.rightStickButton.wasPressedThisFrame == true)
@@ -469,10 +474,20 @@ public sealed class CoursePlayerController : MonoBehaviour
         animator.CrossFadeInFixedTime(pose.ToString(), 0.09f, 0, 0f);
     }
 
+    private void ApplyDeathPenalty()
+    {
+        // Taper the effect so a run stays playable after repeated deaths.
+        float progression = 1f - Mathf.Pow(0.72f, DeathCount);
+        movementMultiplier = 1f - 0.18f * progression;
+        float width = 1f + 0.55f * progression;
+        animator.transform.localScale = Vector3.Scale(originalVisualScale, new Vector3(width, 1f, width));
+    }
+
     private void Respawn()
     {
         motor.enabled = false;
         transform.SetPositionAndRotation(checkpoint, checkpointFacing);
+        ApplyDeathPenalty();
         motor.enabled = true;
         platform = null;
         landingPlatform = null;
