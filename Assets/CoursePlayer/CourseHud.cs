@@ -27,7 +27,14 @@ public sealed partial class CourseHud : MonoBehaviour
 
     public static bool SuppressesGameplay => Time.timeScale == 0f || transitionFrame == Time.frameCount;
 
-    private void Awake() => BuildMenuPages();
+    private void Awake()
+    {
+        fallsLabel.horizontalOverflow = HorizontalWrapMode.Wrap;
+        fallsLabel.resizeTextForBestFit = true;
+        fallsLabel.resizeTextMinSize = 10;
+        fallsLabel.resizeTextMaxSize = fallsLabel.fontSize;
+        BuildMenuPages();
+    }
 
     private void OnEnable()
     {
@@ -78,7 +85,7 @@ public sealed partial class CourseHud : MonoBehaviour
         if (displayedFalls != player.DeathCount)
         {
             displayedFalls = player.DeathCount;
-            fallsLabel.text = $"Deaths  {displayedFalls}/{CoursePlayerController.DeathLimit}";
+            fallsLabel.text = $"Deaths {displayedFalls}/{CoursePlayerController.DeathLimit}\n{player.BodyWidthMultiplier:0.#%} size / {player.MovementMultiplier:0.#%} speed";
         }
 
         string stageMessage = !SuppressesGameplay && !player.IsRespawning
@@ -91,9 +98,17 @@ public sealed partial class CourseHud : MonoBehaviour
         {
             var label = deathNotice.GetComponentInChildren<Text>();
             string message = player.IsRunOver
-                ? "Game over. Open Pause to restart."
-                : player.HasCourseCheckpoint ? "Returning to checkpoint..." : "Returning to start...";
-            if (label.text != message) label.text = message;
+                ? $"Game over ({player.DeathCount}/{CoursePlayerController.DeathLimit}). Open Pause to restart."
+                : player.HasCourseCheckpoint
+                    ? "Bigger, slower, lower jumps. Returning to checkpoint."
+                    : "Bigger, slower, lower jumps. Returning to start.";
+            if (label.text != message)
+            {
+                label.resizeTextForBestFit = true;
+                label.resizeTextMinSize = 12;
+                label.resizeTextMaxSize = label.fontSize;
+                label.text = message;
+            }
         }
     }
 

@@ -31,6 +31,15 @@ public sealed partial class CourseHud
         player.CameraSensitivity = sensitivityLevels[sensitivity];
 
         menuHome = (RectTransform)resumeButton.transform.parent;
+        foreach (var label in menuHome.GetComponentsInChildren<Text>(true))
+        {
+            if (label.text != "Paused") continue;
+            label.text = Application.productName;
+            label.resizeTextForBestFit = true;
+            label.resizeTextMinSize = 16;
+            label.resizeTextMaxSize = label.fontSize;
+            break;
+        }
         MakeMenuButton(menuHome, "Audio", -158, -279, 146, () => SelectPage("Audio"));
         MakeMenuButton(menuHome, "Settings", 0, -279, 146, () => SelectPage("Settings"));
         MakeMenuButton(menuHome, "Rules", 158, -279, 146, () => SelectPage("Rules"));
@@ -75,7 +84,10 @@ public sealed partial class CourseHud
                 raise.onClick.AddListener(() => ChangeSensitivity(sensitivity + 1));
                 break;
             case "Rules":
-                pageBody.text = "Move   WASD / Left stick\nJump twice   Space / A\nLook around   Right mouse drag / Right stick\nOpen a nearby safe   E / Top face button\n\nAvoid hazards and keep moving across falling strips. Checkpoints save your place. Each death makes you bigger, slower, and lowers your jump. Death 10 ends the run.";
+                string safeRule = player.IsTraining
+                    ? "Hit the safe three times   J / Left click / Left face button"
+                    : "Open a nearby reward safe   E / Top face button";
+                pageBody.text = $"Move   WASD / Left stick\nJump twice   Space / A\nLook around   Right mouse drag / Right stick\n{safeRule}\n\nEach death makes you bigger, slows you down, and lowers your jumps. Death {CoursePlayerController.DeathLimit} ends the run.";
                 break;
         }
 

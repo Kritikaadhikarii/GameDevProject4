@@ -50,11 +50,11 @@ public sealed class CoursePlayerController : MonoBehaviour
     private Pose current = (Pose)(-1);
     private Pose? action;
     private float actionTime;
-    private Vector3 originalVisualScale;
+    private const string GrowthPivotName = "Character Growth";
+    private Transform growthPivot;
     private float movementMultiplier = 1f;
     private float jumpMultiplier = 1f;
     private float verticalSpeed;
-    private Vector3 springMomentum;
     private readonly List<SpringLaunchPad> springPads = new List<SpringLaunchPad>();
     private float battle;
     private float pitch = DefaultPitch;
@@ -78,7 +78,10 @@ public sealed class CoursePlayerController : MonoBehaviour
     public const int DeathLimit = 10;
     public int DeathCount { get; private set; }
     public bool IsRunOver => DeathCount >= DeathLimit;
+    public float BodyWidthMultiplier { get; private set; } = 1f;
+    public float MovementMultiplier => movementMultiplier;
     public bool IsRespawning => resetting;
+    public bool IsTraining => tutorial != null;
     internal bool IsSprinting => current == Pose.Sprint;
     internal bool IsGuarding => current is Pose.Guard or Pose.Left or Pose.Right or Pose.Back;
     internal bool IsAttacking => action is Pose.Attack1 or Pose.Attack2 or Pose.Attack3 or Pose.Attack4;
@@ -134,7 +137,7 @@ public sealed class CoursePlayerController : MonoBehaviour
     private void Awake()
     {
         motor = GetComponent<CharacterController>();
-        originalVisualScale = animator.transform.localScale;
+        EnsureGrowthPivot();
         feedback = GetComponent<CourseFeedback>();
         CacheCourseColliders();
         spawn = transform.position;
@@ -222,7 +225,6 @@ public sealed class CoursePlayerController : MonoBehaviour
         bool grounded = wasGrounded;
         if (grounded)
         {
-            springMomentum = Vector3.zero;
             if (verticalSpeed < 0f) verticalSpeed = -2f;
             jumps = 0;
         }
@@ -278,18 +280,15 @@ public sealed class CoursePlayerController : MonoBehaviour
             moveSpeed *= 0.25f;
         verticalSpeed = Mathf.Max(verticalSpeed - 22f * dt, -20f);
         landingPlatform = null;
-        var flags = motor.Move((heading * (moveSpeed * movementMultiplier) + springMomentum + Vector3.up * verticalSpeed) * dt);
-        springMomentum *= Mathf.Exp(-0.52f * dt);
+        var flags = motor.Move((heading * (moveSpeed * movementMultiplier) + Vector3.up * verticalSpeed) * dt);
         if (resetting) return;
         if ((flags & CollisionFlags.Above) != 0 && verticalSpeed > 0f) verticalSpeed = 0f;
 
         bool landed = verticalSpeed <= 0f && (flags & CollisionFlags.Below) != 0;
-        var springPad = verticalSpeed <= 0f ? SpringUnderFoot() : null;
+        var springPad = landed ? SpringUnderFoot() : null;
         if (springPad != null)
         {
-            Vector3 launch = springPad.Launch();
-            verticalSpeed = launch.y;
-            springMomentum = new Vector3(launch.x, 0f, launch.z);
+            verticalSpeed = springPad.Launch();
             jumps = 1;
             StartAction(Pose.SpinJump, 0.42f);
             feedback?.Play(CourseFeedback.Cue.Spring);
@@ -510,8 +509,32 @@ public sealed class CoursePlayerController : MonoBehaviour
         movementMultiplier = Mathf.Lerp(1f, 0.75f, progression);
         // Jump height varies with the square of the launch speed.
         jumpMultiplier = Mathf.Sqrt(Mathf.Lerp(1f, 0.72f, progression));
-        float width = Mathf.Lerp(1f, 1.75f, progression);
-        animator.transform.localScale = Vector3.Scale(originalVisualScale, new Vector3(width, 1f, width));
+        BodyWidthMultiplier = Mathf.Lerp(1f, 1.75f, progression);
+        Transform pivot = EnsureGrowthPivot();
+        if (pivot != null)
+            pivot.localScale = new Vector3(BodyWidthMultiplier, 1f, BodyWidthMultiplier);
+    }
+
+    private Transform EnsureGrowthPivot()
+    {
+        if (growthPivot != null) return growthPivot;
+        if (animator == null || animator.transform == transform) return null;
+
+        Transform visual = animator.transform;
+        Transform parent = visual.parent;
+        if (parent != null && parent != transform && parent.name == GrowthPivotName)
+        {
+            growthPivot = parent;
+            return growthPivot;
+        }
+
+        // The pivot lives outside the animated rig and can be recovered after a script reload.
+        growthPivot = new GameObject(GrowthPivotName).transform;
+        growthPivot.SetParent(parent, false);
+        growthPivot.localPosition = visual.localPosition;
+        visual.SetParent(growthPivot, false);
+        visual.localPosition = Vector3.zero;
+        return growthPivot;
     }
 
     private void Respawn()
@@ -524,7 +547,6 @@ public sealed class CoursePlayerController : MonoBehaviour
         landingPlatform = null;
         jumps = 0;
         verticalSpeed = -2f;
-        springMomentum = Vector3.zero;
         battle = 0f;
         wasGrounded = false;
         resetting = false;

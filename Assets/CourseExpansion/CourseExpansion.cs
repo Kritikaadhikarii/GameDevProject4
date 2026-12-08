@@ -160,8 +160,11 @@ public sealed class CourseExpansion : MonoBehaviour
         complete = false;
         Status = EntryStatus;
         RewardPrompt = null;
-        foreach (var block in fallingPath) block.Restore();
-        foreach (var reward in rewards) reward.ResetReward();
+        foreach (var block in fallingPath)
+            if (block != null) block.Restore();
+        rewards ??= GetComponentsInChildren<CourseRewardSafe>();
+        foreach (var reward in rewards)
+            if (reward != null) reward.ResetReward();
     }
 
     private void OpenStage(int index)

@@ -5,7 +5,6 @@ using UnityEngine;
 public sealed class SpringLaunchPad : MonoBehaviour
 {
     [SerializeField, Min(0.1f)] private float upwardSpeed = 14f;
-    [SerializeField] private Vector2 sidewaysSpeed = new Vector2(4.5f, 8f);
 
     private Vector3 restPosition;
     private Vector3 restScale;
@@ -30,13 +29,11 @@ public sealed class SpringLaunchPad : MonoBehaviour
         return padCollider.Raycast(ray, out var hit, 0.28f) && hit.normal.y >= 0.6f;
     }
 
-    public Vector3 Launch()
+    public float Launch()
     {
         elapsed = 0f;
         Deform(0.66f);
-        float angle = Random.Range(0f, 2f * Mathf.PI);
-        float distance = Random.Range(sidewaysSpeed.x, sidewaysSpeed.y);
-        return new Vector3(Mathf.Cos(angle) * distance, upwardSpeed, Mathf.Sin(angle) * distance);
+        return upwardSpeed;
     }
 
     private void Update()
