@@ -3,6 +3,7 @@ using UnityEngine;
 public sealed class CourseRewardSafe : MonoBehaviour
 {
     public const int FinishMilestone = 5;
+    private const float RevealDuration = 1.65f;
 
     [SerializeField] private int milestone;
     [SerializeField] private Transform hinge;
@@ -22,6 +23,7 @@ public sealed class CourseRewardSafe : MonoBehaviour
 
     public int Milestone => milestone;
     public bool IsOpen => opened;
+    public bool RevealFinished => opened && elapsed >= RevealDuration;
 
     private void Awake()
     {
@@ -29,6 +31,12 @@ public sealed class CourseRewardSafe : MonoBehaviour
         treasureScales = new Vector3[treasure.Length];
         for (int i = 0; i < treasure.Length; i++) treasureScales[i] = treasure[i].localScale;
         ResetReward();
+    }
+
+    public void PlayStrikeFeedback(int hit)
+    {
+        if (opened || latch == null) return;
+        audioSource.PlayOneShot(latch, 0.24f + hit * 0.11f);
     }
 
     public void Open()
@@ -51,7 +59,7 @@ public sealed class CourseRewardSafe : MonoBehaviour
 
     private void Update()
     {
-        if (!opened || elapsed >= 1.65f) return;
+        if (!opened || elapsed >= RevealDuration) return;
         elapsed += Time.deltaTime;
         if (dial != null)
         {

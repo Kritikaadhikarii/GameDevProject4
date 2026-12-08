@@ -11,6 +11,7 @@ public sealed class OscillateProp : MonoBehaviour
     private Vector3 startPosition;
     private Quaternion startRotation;
     private float elapsed;
+    public float TravelAmount { get; private set; }
 
     public void Configure(Vector3 offset, float period, bool fromEndpoint)
     {
@@ -24,6 +25,7 @@ public sealed class OscillateProp : MonoBehaviour
         startPosition = transform.localPosition;
         startRotation = transform.localRotation;
         elapsed = 0f;
+        TravelAmount = 0f;
     }
 
     private void Update()
@@ -32,6 +34,7 @@ public sealed class OscillateProp : MonoBehaviour
         float angle = elapsed / Mathf.Max(0.1f, periodSeconds) * 2f * Mathf.PI;
         float amount = startAtEndpoint ? (1f - Mathf.Cos(angle)) * 0.5f : Mathf.Sin(angle);
 
+        TravelAmount = amount;
         transform.localPosition = startPosition + offsetInParentSpace * amount;
         if (localSwingDegrees != Vector3.zero)
             transform.localRotation = startRotation * Quaternion.Euler(localSwingDegrees * amount);

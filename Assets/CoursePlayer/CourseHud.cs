@@ -48,6 +48,11 @@ public sealed partial class CourseHud : MonoBehaviour
 
     private void Update()
     {
+        if (tutorialWinVisible)
+        {
+            AnimateTutorialWin();
+            return;
+        }
         var keys = Keyboard.current;
         bool pauseKey = keys != null && (keys.escapeKey.wasPressedThisFrame ||
             keys.pKey.wasPressedThisFrame && !keys.ctrlKey.isPressed);
@@ -92,7 +97,7 @@ public sealed partial class CourseHud : MonoBehaviour
         }
     }
 
-    public void TogglePause() => SetPaused(!paused);
+    public void TogglePause() { if (!tutorialWinVisible) SetPaused(!paused); }
 
     private void Resume() => SetPaused(false);
 

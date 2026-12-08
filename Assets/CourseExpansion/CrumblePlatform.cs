@@ -13,6 +13,7 @@ public sealed class CrumblePlatform : MonoBehaviour
     private State state;
     private float elapsed;
     private float fallSpeed;
+    private TrainingObstacleFeedback feedback;
 
     public bool HasDropped => state is State.Dropping or State.Recovering;
 
@@ -26,6 +27,7 @@ public sealed class CrumblePlatform : MonoBehaviour
 
     private void Start()
     {
+        feedback = GetComponentInChildren<TrainingObstacleFeedback>();
         if (surface == null) surface = GetComponent<Collider>();
         if (artwork == null && transform.childCount > 0) artwork = transform.GetChild(0);
         if (artwork != null) CaptureRestPose();
@@ -41,6 +43,7 @@ public sealed class CrumblePlatform : MonoBehaviour
     {
         if (state != State.Ready) return;
         state = State.Warning;
+        feedback?.PlayWarning();
         elapsed = 0f;
     }
 
@@ -67,6 +70,7 @@ public sealed class CrumblePlatform : MonoBehaviour
                 if (elapsed < delay) break;
                 artwork.localPosition = artRest;
                 state = State.Dropping;
+                feedback?.PlayDrop();
                 elapsed = 0f;
                 break;
             case State.Dropping:

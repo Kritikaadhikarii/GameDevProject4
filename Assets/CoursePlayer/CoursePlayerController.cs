@@ -85,7 +85,7 @@ public sealed class CoursePlayerController : MonoBehaviour
     internal bool IsCharging => action == Pose.ChargeSpin;
     public string CourseStatus => tutorial != null ? tutorial.Instruction : expansion != null ? expansion.Status : "";
     public string RewardPrompt => expansion?.RewardPrompt;
-    public bool IsCourseComplete => expansion != null && expansion.Complete;
+    public bool IsCourseComplete => tutorial != null ? tutorial.Complete : expansion != null && expansion.Complete;
     public bool HasCourseCheckpoint => tutorial != null ? tutorial.HasCheckpoint : expansion != null && expansion.HasCheckpoint;
 
     public void AttachExpansion(CourseExpansion course) => expansion = course;
@@ -160,7 +160,7 @@ public sealed class CoursePlayerController : MonoBehaviour
 
     private void Update()
     {
-        if (CourseHud.SuppressesGameplay) return;
+        if (CourseHud.SuppressesGameplay || tutorial?.Complete == true) return;
 
         var keys = Keyboard.current;
         var mouse = Mouse.current;
@@ -233,6 +233,12 @@ public sealed class CoursePlayerController : MonoBehaviour
             else if (action == Pose.ChargeSpin && charge) actionTime = 0.2f;
             else if (queuedAttack && grounded) Attack();
             else action = null;
+        }
+
+        if (attack && tutorial?.TryHitTutorialSafe() == true)
+        {
+            if (!IsAttacking) Attack();
+            attack = false;
         }
 
         if (attack && grounded && !guard)
