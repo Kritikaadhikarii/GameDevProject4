@@ -16,18 +16,25 @@ public sealed class CourseExpansion : MonoBehaviour
     [SerializeField] private MeshFilter ocean;
     [SerializeField] private GameObject ornamentalTree;
     [SerializeField] private GameObject ornamentalStone;
+    [SerializeField] private GameObject[] environmentTrees;
+    [SerializeField] private GameObject[] environmentStones;
 
     private enum Encounter { Sweeper, Crusher, SteppingPads, Lift, Slalom }
 
-    private static readonly string[] Names = { "Breakwater", "Windmill Walk", "Tidal Locks", "High Tide", "Crown Run" };
-    private static readonly float[] EastOffsets = { 0f, 97f, 241f, 338f, 435f };
+    private static readonly string[] Names =
+    {
+        "Breakwater", "Windmill Walk", "Tidal Locks", "High Tide", "Crown Run", "Canopy Causeway", "Sunspire Summit"
+    };
+    private static readonly float[] EastOffsets = { 0f, 97f, 241f, 338f, 435f, 532f, 676f };
     private static readonly Encounter[][] Patterns =
     {
         new[] { Encounter.Slalom, Encounter.SteppingPads, Encounter.Slalom, Encounter.Lift, Encounter.SteppingPads },
         new[] { Encounter.Sweeper, Encounter.Slalom, Encounter.Sweeper, Encounter.SteppingPads, Encounter.Sweeper },
         new[] { Encounter.Crusher, Encounter.Sweeper, Encounter.Crusher, Encounter.Lift, Encounter.Slalom },
         new[] { Encounter.Lift, Encounter.SteppingPads, Encounter.Sweeper, Encounter.Lift, Encounter.SteppingPads },
-        new[] { Encounter.Sweeper, Encounter.Crusher, Encounter.SteppingPads, Encounter.Lift, Encounter.Crusher }
+        new[] { Encounter.Sweeper, Encounter.Crusher, Encounter.SteppingPads, Encounter.Lift, Encounter.Crusher },
+        new[] { Encounter.SteppingPads, Encounter.Sweeper, Encounter.Slalom, Encounter.Crusher, Encounter.Lift },
+        new[] { Encounter.Crusher, Encounter.Slalom, Encounter.Lift, Encounter.Sweeper, Encounter.SteppingPads }
     };
 
     private const float LaneLength = 78f;
@@ -65,6 +72,43 @@ public sealed class CourseExpansion : MonoBehaviour
         if (Application.isPlaying || hasSavedLayout) return;
         BuildCoast();
         hasSavedLayout = true;
+    }
+
+    public bool ExtendSavedCourse(GameObject[] trees, GameObject[] stones)
+    {
+        if (Application.isPlaying || transform.Find(Names[Names.Length - 1]) != null) return false;
+        environmentTrees = trees;
+        environmentStones = stones;
+
+        var firstStage = transform.Find(Names[0]);
+        if (firstStage == null) return false;
+
+        // Preserve the authored Breakwater pieces. Complete its return lanes and connect the new course.
+        LaneDeck(firstStage, 0, 0, 41.6f, LaneLength);
+        BuildLane(firstStage, 0, 1);
+        Turn(firstStage, 0, 0);
+        BuildLane(firstStage, 0, 2);
+        Turn(firstStage, 0, 1);
+        for (int gate = 0; gate < 3; gate++)
+            Landmark(firstStage, LocalGate(gate), gate == 2 ? "Finish" : "Checkpoint", gate);
+        DressBiome(firstStage, 0);
+
+        for (int stageIndex = 1; stageIndex < Names.Length; stageIndex++)
+        {
+            var root = new GameObject(Names[stageIndex]).transform;
+            root.SetParent(transform, false);
+            root.position = StageOrigin(stageIndex);
+            BuildStage(root, stageIndex);
+
+            Vector3 exit = StageOrigin(stageIndex - 1) + new Vector3(LaneLength - 0.13f, Deck, 2f * LaneSpacing);
+            Vector3 entry = StageOrigin(stageIndex) + new Vector3(0.13f, Deck, 0f);
+            if (stageIndex == 2) CrumblingCrossing(exit, entry);
+            else BridgeRun(transform, exit, entry, 5.4f, "Across the coast");
+        }
+
+        ExpandOcean();
+        hasSavedLayout = true;
+        return true;
     }
 #endif
 
@@ -155,11 +199,11 @@ public sealed class CourseExpansion : MonoBehaviour
         RewardPrompt = gamepad != null ? "E / top face button  |  Open safe" : "E  |  Open safe";
     }
 
-    private void UpdateStageStatus() => Status = $"{stage + 1}/5  {Names[stage]}  |  Leg {nextGate + 1}/3";
+    private void UpdateStageStatus() => Status = $"{stage + 1}/{Names.Length}  {Names[stage]}  |  Leg {nextGate + 1}/3";
 
     private void BuildCoast()
     {
-        Piece(transform, "Extended ocean", ocean, new Vector3(160f, -5.4f, -130f), new Vector3(690f, 1.0f, 430f), false);
+        Piece(transform, "Extended ocean", ocean, new Vector3(160f, -5.4f, -130f), new Vector3(1200f, 1.0f, 740f), false);
         Vector3 landing = StageOrigin(0) + new Vector3(2.85f, Deck, 0.9f);
         BridgeRun(transform, crownArch.position + new Vector3(0f, -0.045f, -0.75f), landing, 4.85f, "Crown approach");
 
@@ -168,14 +212,7 @@ public sealed class CourseExpansion : MonoBehaviour
             var root = new GameObject(Names[stageIndex]).transform;
             root.SetParent(transform, false);
             root.position = StageOrigin(stageIndex);
-            for (int lane = 0; lane < 3; lane++)
-            {
-                BuildLane(root, stageIndex, lane);
-                if (lane < 2) Turn(root, stageIndex, lane);
-            }
-
-            for (int gate = 0; gate < 3; gate++)
-                Landmark(root, LocalGate(gate), gate == 2 && stageIndex == Names.Length - 1 ? "Finish" : "Checkpoint", gate);
+            BuildStage(root, stageIndex);
 
             if (stageIndex == Names.Length - 1) continue;
             Vector3 exit = root.position + new Vector3(LaneLength - 0.13f, Deck, 2f * LaneSpacing);
@@ -183,6 +220,70 @@ public sealed class CourseExpansion : MonoBehaviour
             if (stageIndex == 1) CrumblingCrossing(exit, entry);
             else BridgeRun(transform, exit, entry, 5.4f, "Across the coast");
         }
+    }
+
+    private void BuildStage(Transform root, int stageIndex)
+    {
+        for (int lane = 0; lane < 3; lane++)
+        {
+            BuildLane(root, stageIndex, lane);
+            if (lane < 2) Turn(root, stageIndex, lane);
+        }
+
+        for (int gate = 0; gate < 3; gate++)
+            Landmark(root, LocalGate(gate), gate == 2 && stageIndex == Names.Length - 1 ? "Finish" : "Checkpoint", gate);
+        DressBiome(root, stageIndex);
+    }
+
+    private void DressBiome(Transform root, int stageIndex)
+    {
+        if ((environmentTrees == null || environmentTrees.Length == 0) && ornamentalTree == null) return;
+        var dressing = new GameObject("POLY STYLE scenery").transform;
+        dressing.SetParent(root, false);
+
+        for (int i = 0; i < 7; i++)
+        {
+            float x = 7f + i * 10.7f;
+            var northTree = Pick(environmentTrees, ornamentalTree, stageIndex + i);
+            var southTree = Pick(environmentTrees, ornamentalTree, stageIndex + i + 1);
+            PlaceScenery(dressing, northTree, new Vector3(x, Deck, 8.25f), 0.68f + 0.04f * ((i + stageIndex) % 4), (i * 31 + stageIndex * 17) % 360);
+            PlaceScenery(dressing, southTree, new Vector3(x + 4.8f, Deck, -50.25f), 0.72f + 0.035f * ((i + stageIndex + 1) % 4), (i * 43 + 180) % 360);
+
+            if (i % 2 == 0)
+            {
+                var stone = Pick(environmentStones, ornamentalStone, stageIndex * 2 + i);
+                PlaceScenery(dressing, stone, new Vector3(x + 2.4f, Deck, -10.5f), 0.58f + 0.05f * ((i + stageIndex) % 3), (i * 53) % 360);
+                PlaceScenery(dressing, Pick(environmentStones, ornamentalStone, stageIndex * 2 + i + 1),
+                    new Vector3(x + 6.0f, Deck, -31.5f), 0.62f + 0.04f * ((i + 1) % 3), (i * 67 + 90) % 360);
+            }
+        }
+    }
+
+    private static GameObject Pick(GameObject[] variants, GameObject fallback, int index)
+    {
+        return variants != null && variants.Length > 0 ? variants[Mathf.Abs(index) % variants.Length] : fallback;
+    }
+
+    private static void PlaceScenery(Transform root, GameObject prefab, Vector3 position, float scale, float yaw)
+    {
+        if (prefab == null) return;
+        var instance = Instantiate(prefab, root, false);
+        instance.transform.localPosition = position;
+        instance.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+        instance.transform.localScale *= scale;
+    }
+
+    private void ExpandOcean()
+    {
+        var oceanRoot = transform.Find("Extended ocean");
+        if (oceanRoot == null) return;
+        var filter = oceanRoot.GetComponentInChildren<MeshFilter>();
+        if (filter == null || filter.sharedMesh == null) return;
+        Vector3 size = new Vector3(1200f, 1f, 740f);
+        Vector3 meshSize = filter.sharedMesh.bounds.size;
+        Vector3 scale = new Vector3(size.x / Mathf.Max(0.01f, meshSize.x), size.y / Mathf.Max(0.01f, meshSize.y), size.z / Mathf.Max(0.01f, meshSize.z));
+        filter.transform.localScale = scale;
+        filter.transform.localPosition = -Vector3.Scale(scale, filter.sharedMesh.bounds.center);
     }
 
     private void BuildLane(Transform root, int stageIndex, int lane)
@@ -246,8 +347,8 @@ public sealed class CourseExpansion : MonoBehaviour
 
         var rest = new Vector3(x + side * 4.7f, Deck, middle);
         Island(root, rest, new Vector2(3.4f, 5.6f), stageIndex + lane);
-        Decorate(root, ornamentalTree, rest + Vector3.forward * 0.8f, 0.64f);
-        Decorate(root, ornamentalStone, rest + Vector3.back * 1.05f, 0.65f);
+        Decorate(root, Pick(environmentTrees, ornamentalTree, stageIndex + lane), rest + Vector3.forward * 0.8f, 0.64f);
+        Decorate(root, Pick(environmentStones, ornamentalStone, stageIndex + lane + 1), rest + Vector3.back * 1.05f, 0.65f);
     }
 
     private static void Decorate(Transform root, GameObject prefab, Vector3 position, float scale)
