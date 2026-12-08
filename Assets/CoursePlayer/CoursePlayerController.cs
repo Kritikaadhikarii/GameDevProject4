@@ -76,6 +76,10 @@ public sealed class CoursePlayerController : MonoBehaviour
 
     public int DeathCount { get; private set; }
     public bool IsRespawning => resetting;
+    internal bool IsSprinting => current == Pose.Sprint;
+    internal bool IsGuarding => current is Pose.Guard or Pose.Left or Pose.Right or Pose.Back;
+    internal bool IsAttacking => action is Pose.Attack1 or Pose.Attack2 or Pose.Attack3 or Pose.Attack4;
+    internal bool IsCharging => action == Pose.ChargeSpin;
     public string CourseStatus => tutorial != null ? tutorial.Instruction : expansion != null ? expansion.Status : "";
     public string RewardPrompt => expansion?.RewardPrompt;
     public bool IsCourseComplete => expansion != null && expansion.Complete;

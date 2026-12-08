@@ -11,16 +11,21 @@ public sealed class CourseTutorial : MonoBehaviour
     [SerializeField] private Collider sweeper;
     private int step;
     private Quaternion entryView;
+    private bool startedCharge;
 
     public bool HasCheckpoint => step >= 2;
 
     public string Instruction => step switch
     {
-        0 => "1/5   Move along the dock   |   WASD / Left stick",
-        1 => "2/5   Look around   |   Right mouse drag / Right stick",
-        2 => "3/5   Jump the gap   |   Space / A   (press twice for a double jump)",
-        3 => "4/5   Open the practice safe   |   E / Top face button",
-        4 => "5/5   Jump off the shaking strip and avoid the sweeper",
+        0 => "1/9   Move along the dock   |   WASD / Left stick",
+        1 => "2/9   Look around   |   Right mouse drag / Right stick",
+        2 => "3/9   Jump the gap   |   Space / A   (press twice for a double jump)",
+        3 => "4/9   Open the practice safe   |   E / Top face button",
+        4 => "5/9   Jump off the shaking strip and avoid the sweeper",
+        5 => "6/9   Sprint   |   Hold Shift / Click left stick while moving",
+        6 => "7/9   Guard   |   Stand still and hold F / Left shoulder",
+        7 => "8/9   Attack   |   J / Left click / Left face button",
+        8 => "9/9   Charge and release   |   Hold Q / Right shoulder",
         _ => "Training complete   |   E / Top face button to start the course"
     };
 
@@ -32,6 +37,7 @@ public sealed class CourseTutorial : MonoBehaviour
     public void ResetTraining()
     {
         step = 0;
+        startedCharge = false;
         practiceSafe.ResetReward();
         practiceStrip.Restore();
     }
@@ -66,7 +72,16 @@ public sealed class CourseTutorial : MonoBehaviour
                 Checkpoint(36f);
                 step++;
                 break;
-            case 5 when interact:
+            case 5 when player.IsSprinting:
+            case 6 when player.IsGuarding:
+            case 7 when player.IsAttacking:
+                step++;
+                break;
+            case 8:
+                startedCharge |= player.IsCharging;
+                if (startedCharge && player.IsAttacking) step++;
+                break;
+            case 9 when interact:
                 SceneManager.LoadScene("SampleScene");
                 break;
         }
