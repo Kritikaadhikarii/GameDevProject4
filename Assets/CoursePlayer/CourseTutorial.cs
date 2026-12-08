@@ -21,6 +21,7 @@ public sealed class CourseTutorial : MonoBehaviour
     private int practiceSafeHits;
     private Quaternion entryView;
     private bool startedCharge;
+    private float practiceSafeCalloutUntil;
 
     public bool HasCheckpoint => step >= 2;
     public bool Complete => step >= 14;
@@ -34,7 +35,9 @@ public sealed class CourseTutorial : MonoBehaviour
     private static string SafePrompt(string name, int hits) =>
         $"Hit the {name}  |  J / Left click / Left face button  ({hits}/{HitsToOpen})";
 
-    private string LessonInstruction => step switch
+    private string LessonInstruction => step == 4 && Time.unscaledTime < practiceSafeCalloutUntil
+        ? "Practice safe opened! Keep going to reach the final exit safe."
+        : step switch
     {
         0 => "Move along the dock  |  WASD / Left stick",
         1 => "Look around  |  Right mouse drag / Right stick",
@@ -67,6 +70,7 @@ public sealed class CourseTutorial : MonoBehaviour
     public void ResetTraining()
     {
         step = 0;
+        practiceSafeCalloutUntil = 0f;
         exitSafeHits = 0;
         practiceSafeHits = 0;
         startedCharge = false;
@@ -78,6 +82,17 @@ public sealed class CourseTutorial : MonoBehaviour
     private void Update()
     {
         if (CourseHud.SuppressesGameplay || player.IsRespawning) return;
+
+        // The exit safe can also be opened by a nearby interaction source. Drive
+        // completion from the safe itself so the win page cannot be skipped if
+        // it opens without the tutorial hit counter advancing this step.
+        if (exitSafe != null && exitSafe.IsOpen)
+        {
+            if (step < 14) step = 14;
+            if (exitSafe.RevealFinished) FinishTutorial();
+            return;
+        }
+
         Vector3 position = player.transform.position;
 
         switch (step)
@@ -93,6 +108,7 @@ public sealed class CourseTutorial : MonoBehaviour
                 Advance(16f);
                 break;
             case 3 when practiceSafe.IsOpen:
+                practiceSafeCalloutUntil = Time.unscaledTime + 5f;
                 Advance(20f);
                 break;
             case 4 when Reached(position, 30.15f):
@@ -119,16 +135,19 @@ public sealed class CourseTutorial : MonoBehaviour
                 startedCharge |= player.IsCharging;
                 if (startedCharge && player.IsAttacking) step++;
                 break;
-            case 14 when exitSafe.RevealFinished:
-                step++;
-                if (completionSound != null)
-                {
-                    completionSound.ignoreListenerPause = true;
-                    completionSound.Play();
-                }
-                hud.ShowTutorialWin();
-                break;
         }
+    }
+
+    private void FinishTutorial()
+    {
+        if (step >= 15) return;
+        step = 15;
+        if (completionSound != null)
+        {
+            completionSound.ignoreListenerPause = true;
+            completionSound.Play();
+        }
+        hud.ShowTutorialWin();
     }
 
     private bool NearSafe(CourseRewardSafe safe)

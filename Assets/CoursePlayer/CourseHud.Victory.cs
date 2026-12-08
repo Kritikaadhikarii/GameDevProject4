@@ -34,13 +34,15 @@ public sealed partial class CourseHud
         panel.color = template.color;
         winCard.localScale = Vector3.one * 0.94f;
 
-        var title = MakeMenuText(winCard, "Victory title", 0, 105, 452, 64, 36, TextAnchor.MiddleCenter);
-        title.text = "Training complete!";
-        var stats = MakeMenuText(winCard, "Run summary", 0, 40, 432, 55, 21, TextAnchor.MiddleCenter);
+        var title = MakeMenuText(winCard, "Victory title", 0, 111, 452, 64, 36, TextAnchor.MiddleCenter);
+        title.text = "Level 0 complete!";
+        var message = MakeMenuText(winCard, "Next level message", 0, 57, 442, 46, 19, TextAnchor.MiddleCenter);
+        message.text = "Training Docks cleared.\nContinue to the main course?";
+        var stats = MakeMenuText(winCard, "Run summary", 0, 2, 432, 48, 17, TextAnchor.MiddleCenter);
         int seconds = Mathf.FloorToInt(elapsed);
         stats.text = $"LEVEL 0   /   {seconds / 60:D2}:{seconds % 60:D2}   /   {player.DeathCount} {(player.DeathCount == 1 ? "fall" : "falls")}";
-        var next = MakeMenuButton(winCard, "Play Next Level", 0, -42, 260, LoadNextLevel);
-        var exit = MakeMenuButton(winCard, "Exit", 0, -109, 170, ExitGame);
+        var next = MakeMenuButton(winCard, "Continue to Level 1", 0, -57, 292, LoadNextLevel);
+        var exit = MakeMenuButton(winCard, "Exit", 0, -124, 170, ExitGame);
         var down = new Navigation { mode = Navigation.Mode.Explicit, selectOnDown = exit };
         var up = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = next };
         next.navigation = down;
