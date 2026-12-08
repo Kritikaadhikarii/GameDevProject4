@@ -57,7 +57,7 @@ public sealed partial class CourseHud : MonoBehaviour
             else TogglePause();
         }
 
-        if (!paused && !player.IsCourseComplete && transitionFrame != Time.frameCount) elapsed += Time.deltaTime;
+        if (!paused && !player.IsCourseComplete && !player.IsRunOver && transitionFrame != Time.frameCount) elapsed += Time.deltaTime;
         RefreshHud();
     }
 
@@ -73,7 +73,7 @@ public sealed partial class CourseHud : MonoBehaviour
         if (displayedFalls != player.DeathCount)
         {
             displayedFalls = player.DeathCount;
-            fallsLabel.text = $"Deaths  {displayedFalls}";
+            fallsLabel.text = $"Deaths  {displayedFalls}/{CoursePlayerController.DeathLimit}";
         }
 
         string stageMessage = !SuppressesGameplay && !player.IsRespawning
@@ -85,7 +85,9 @@ public sealed partial class CourseHud : MonoBehaviour
         if (showDeath)
         {
             var label = deathNotice.GetComponentInChildren<Text>();
-            string message = player.HasCourseCheckpoint ? "Returning to checkpoint�" : "Returning to start�";
+            string message = player.IsRunOver
+                ? "Game over. Open Pause to restart."
+                : player.HasCourseCheckpoint ? "Returning to checkpoint..." : "Returning to start...";
             if (label.text != message) label.text = message;
         }
     }

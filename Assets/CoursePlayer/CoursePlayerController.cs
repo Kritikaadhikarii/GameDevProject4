@@ -52,9 +52,10 @@ public sealed class CoursePlayerController : MonoBehaviour
     private float actionTime;
     private Vector3 originalVisualScale;
     private float movementMultiplier = 1f;
+    private float jumpMultiplier = 1f;
     private float verticalSpeed;
     private Vector3 springMomentum;
-    private SpringLaunchPad springPad;
+    private readonly List<SpringLaunchPad> springPads = new List<SpringLaunchPad>();
     private float battle;
     private float pitch = DefaultPitch;
     private float yaw;
@@ -74,7 +75,9 @@ public sealed class CoursePlayerController : MonoBehaviour
 
     public float CameraSensitivity { get; set; } = 1f;
 
+    public const int DeathLimit = 10;
     public int DeathCount { get; private set; }
+    public bool IsRunOver => DeathCount >= DeathLimit;
     public bool IsRespawning => resetting;
     internal bool IsSprinting => current == Pose.Sprint;
     internal bool IsGuarding => current is Pose.Guard or Pose.Left or Pose.Right or Pose.Back;
@@ -90,7 +93,11 @@ public sealed class CoursePlayerController : MonoBehaviour
     public void RegisterExpansionContacts(IEnumerable<Collider> lethal, IEnumerable<Collider> rideable)
     {
         lethalColliders.UnionWith(lethal);
-        rideableColliders.UnionWith(rideable);
+        foreach (var surface in rideable)
+        {
+            if (rideableColliders.Add(surface) && surface != null && surface.TryGetComponent<SpringLaunchPad>(out var pad))
+                springPads.Add(pad);
+        }
     }
 
     public void SetCourseCheckpoint(Vector3 position, Quaternion facing, bool travel)
@@ -110,6 +117,7 @@ public sealed class CoursePlayerController : MonoBehaviour
     public void RestartRun()
     {
         DeathCount = 0;
+        ApplyDeathPenalty();
         expansion?.ResetRoute();
         tutorial?.ResetTraining();
         SetCourseCheckpoint(spawn, spawnFacing, true);
@@ -145,8 +153,9 @@ public sealed class CoursePlayerController : MonoBehaviour
     {
         lethalColliders = new HashSet<Collider>(hazards);
         rideableColliders = new HashSet<Collider>(rideablePlatforms ?? System.Array.Empty<Collider>());
+        springPads.Clear();
         foreach (var rideable in rideableColliders)
-            if (rideable != null && rideable.TryGetComponent(out springPad)) break;
+            if (rideable != null && rideable.TryGetComponent<SpringLaunchPad>(out var pad)) springPads.Add(pad);
     }
 
     private void Update()
@@ -158,7 +167,7 @@ public sealed class CoursePlayerController : MonoBehaviour
         var pad = Gamepad.current;
         float dt = Time.deltaTime;
 
-        if (keys?.rKey.wasPressedThisFrame == true || pad?.selectButton.wasPressedThisFrame == true)
+        if (!resetting && (keys?.rKey.wasPressedThisFrame == true || pad?.selectButton.wasPressedThisFrame == true))
         {
             Respawn();
             return;
@@ -193,7 +202,7 @@ public sealed class CoursePlayerController : MonoBehaviour
             if (actionTime <= 0f)
             {
                 if (action == Pose.Die) StartAction(Pose.Down, 0.18f);
-                else Respawn();
+                else if (!IsRunOver) Respawn();
             }
             return;
         }
@@ -245,7 +254,7 @@ public sealed class CoursePlayerController : MonoBehaviour
         if (jump && (grounded || jumps < 2) && action != Pose.GetUp)
         {
             queuedAttack = false;
-            verticalSpeed = grounded ? 9.5f : 8.7f;
+            verticalSpeed = (grounded ? 9.5f : 8.7f) * jumpMultiplier;
             jumps = grounded ? 1 : 2;
             grounded = false;
             StartAction(jumps == 1 ? Pose.JumpStart : (sprint ? Pose.SpinJump : Pose.DoubleJump), 0.28f);
@@ -269,7 +278,8 @@ public sealed class CoursePlayerController : MonoBehaviour
         if ((flags & CollisionFlags.Above) != 0 && verticalSpeed > 0f) verticalSpeed = 0f;
 
         bool landed = verticalSpeed <= 0f && (flags & CollisionFlags.Below) != 0;
-        if (verticalSpeed <= 0f && springPad != null && springPad.isActiveAndEnabled && springPad.IsUnderFoot(transform.position))
+        var springPad = verticalSpeed <= 0f ? SpringUnderFoot() : null;
+        if (springPad != null)
         {
             Vector3 launch = springPad.Launch();
             verticalSpeed = launch.y;
@@ -428,6 +438,13 @@ public sealed class CoursePlayerController : MonoBehaviour
         }
     }
 
+    private SpringLaunchPad SpringUnderFoot()
+    {
+        foreach (var pad in springPads)
+            if (pad != null && pad.isActiveAndEnabled && pad.IsUnderFoot(transform.position)) return pad;
+        return null;
+    }
+
     private bool TouchingHazard()
     {
         float radius = motor.radius;
@@ -452,6 +469,7 @@ public sealed class CoursePlayerController : MonoBehaviour
         if (resetting) return;
         resetting = true;
         DeathCount++;
+        ApplyDeathPenalty();
         feedback?.Play(CourseFeedback.Cue.Fall);
         platform = null;
         queuedAttack = false;
@@ -482,18 +500,19 @@ public sealed class CoursePlayerController : MonoBehaviour
 
     private void ApplyDeathPenalty()
     {
-        // Taper the effect so a run stays playable after repeated deaths.
-        float progression = 1f - Mathf.Pow(0.72f, DeathCount);
-        movementMultiplier = 1f - 0.18f * progression;
-        float width = 1f + 0.55f * progression;
+        float progression = Mathf.Clamp01(DeathCount / (float)DeathLimit);
+        movementMultiplier = Mathf.Lerp(1f, 0.75f, progression);
+        // Jump height varies with the square of the launch speed.
+        jumpMultiplier = Mathf.Sqrt(Mathf.Lerp(1f, 0.72f, progression));
+        float width = Mathf.Lerp(1f, 1.75f, progression);
         animator.transform.localScale = Vector3.Scale(originalVisualScale, new Vector3(width, 1f, width));
     }
 
     private void Respawn()
     {
+        if (IsRunOver) return;
         motor.enabled = false;
         transform.SetPositionAndRotation(checkpoint, checkpointFacing);
-        ApplyDeathPenalty();
         motor.enabled = true;
         platform = null;
         landingPlatform = null;

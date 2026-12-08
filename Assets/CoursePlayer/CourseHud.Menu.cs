@@ -75,7 +75,7 @@ public sealed partial class CourseHud
                 raise.onClick.AddListener(() => ChangeSensitivity(sensitivity + 1));
                 break;
             case "Rules":
-                pageBody.text = "Move   WASD / Left stick\nJump twice   Space / A\nLook around   Right mouse drag / Right stick\nOpen a nearby safe   E / Top face button\n\nAvoid hazards and keep moving across falling strips. Checkpoints save your place. Each death slows you down.";
+                pageBody.text = "Move   WASD / Left stick\nJump twice   Space / A\nLook around   Right mouse drag / Right stick\nOpen a nearby safe   E / Top face button\n\nAvoid hazards and keep moving across falling strips. Checkpoints save your place. Each death makes you bigger, slower, and lowers your jump. Death 10 ends the run.";
                 break;
         }
 
