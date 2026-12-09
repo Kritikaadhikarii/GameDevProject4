@@ -28,7 +28,7 @@ public sealed class CourseTutorial : MonoBehaviour
 
     public string Instruction => !Complete && NearSafe(exitSafe)
         ? SafePrompt("exit safe", exitSafeHits)
-        : !Complete && !practiceSafe.IsOpen && NearSafe(practiceSafe)
+        : !Complete && NearSafe(practiceSafe) && !practiceSafe.IsOpen
             ? SafePrompt("practice safe", practiceSafeHits)
             : LessonInstruction;
 
@@ -74,7 +74,7 @@ public sealed class CourseTutorial : MonoBehaviour
         exitSafeHits = 0;
         practiceSafeHits = 0;
         startedCharge = false;
-        practiceSafe.ResetReward();
+        practiceSafe?.ResetReward();
         exitSafe?.ResetReward();
         foreach (var strip in practiceStrips) strip.Restore();
     }
@@ -107,8 +107,8 @@ public sealed class CourseTutorial : MonoBehaviour
             case 2 when Reached(position, 15.5f):
                 Advance(16f);
                 break;
-            case 3 when practiceSafe.IsOpen:
-                practiceSafeCalloutUntil = Time.unscaledTime + 5f;
+            case 3 when practiceSafe == null || practiceSafe.IsOpen:
+                if (practiceSafe != null) practiceSafeCalloutUntil = Time.unscaledTime + 5f;
                 Advance(20f);
                 break;
             case 4 when Reached(position, 30.15f):
@@ -165,7 +165,7 @@ public sealed class CourseTutorial : MonoBehaviour
             if (Strike(exitSafe, ref exitSafeHits)) step = 14;
             return true;
         }
-        if (!practiceSafe.IsOpen && NearSafe(practiceSafe))
+        if (NearSafe(practiceSafe) && !practiceSafe.IsOpen)
         {
             Strike(practiceSafe, ref practiceSafeHits);
             return true;

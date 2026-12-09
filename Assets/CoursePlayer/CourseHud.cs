@@ -167,9 +167,17 @@ public sealed partial class CourseHud : MonoBehaviour
         }
     }
 
-    public void TogglePause() { if (!tutorialWinVisible) SetPaused(!paused); }
+    public void TogglePause() { if (!tutorialWinVisible && welcomeScreen == null) SetPaused(!paused); }
 
-    private void Resume() => SetPaused(false);
+    private void Resume()
+    {
+        if (welcomeScreen != null)
+        {
+            ShowPauseHome();
+            return;
+        }
+        SetPaused(false);
+    }
 
     private void Restart()
     {
