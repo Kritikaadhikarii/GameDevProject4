@@ -12,6 +12,15 @@ public sealed class CourseRouteRewards : MonoBehaviour
     [SerializeField] private AudioClip pickupSound;
     [SerializeField] private AudioClip safeSound;
 
+    [SerializeField] private CourseHud victoryHud;
+    [SerializeField] private Transform finalSafe;
+    [SerializeField] private Transform finalDoor;
+    [SerializeField] private Transform finalValve;
+    private int finalHits;
+    private float finalStrikeAt;
+    private Quaternion finalRest, doorRest, valveRest;
+    private GameObject[] bursts;
+
     private const int HitsToOpen = 3;
     private const float StrikeInterval = 0.28f;
     private const float WobbleDuration = 0.34f;
@@ -60,6 +69,13 @@ public sealed class CourseRouteRewards : MonoBehaviour
             coinScales[i] = coins[i].localScale;
             coinRotations[i] = coins[i].localRotation;
         }
+        bursts = new GameObject[safes.Length + 1];
+        if (finalSafe != null)
+        {
+            finalRest = finalSafe.localRotation;
+            doorRest = finalDoor.localRotation;
+            valveRest = finalValve.localRotation;
+        }
         ResetRun();
     }
 
@@ -71,6 +87,11 @@ public sealed class CourseRouteRewards : MonoBehaviour
         Vector3 feet = player.transform.position;
         AnimateCoins(feet + Vector3.up * 0.65f);
         AnimateSafes();
+        if (NearFinalSafe())
+        {
+            Prompt = $"Final safe  |  Attack {finalHits}/{HitsToOpen}";
+            return;
+        }
         if (Time.time < noticeUntil)
         {
             Prompt = notice;
@@ -122,6 +143,17 @@ public sealed class CourseRouteRewards : MonoBehaviour
     public bool TryStrikeNearbySafe(out bool struck)
     {
         struck = false;
+        if (NearFinalSafe())
+        {
+            if (Time.time - finalStrikeAt < StrikeInterval) return true;
+            finalStrikeAt = Time.time;
+            struck = true;
+            finalHits++;
+            speaker.PlayOneShot(pickupSound, 0.55f + finalHits * 0.08f);
+            if (finalHits == HitsToOpen)
+                StartCoroutine(RevealBurst(finalSafe, safes.Length, true));
+            return true;
+        }
         int index = FindNearbySafe(player.transform.position);
         if (index < 0) return false;
         if (Time.time - struckAt[index] < StrikeInterval) return true;
@@ -146,10 +178,62 @@ public sealed class CourseRouteRewards : MonoBehaviour
             HealthSafesOpened++;
             notice = alreadyFull ? "Red safe opened | Health already full" : "Health +1 | Blocks the next hazard hit";
         }
+        StartCoroutine(RevealBurst(safes[index], index, false));
         speaker.PlayOneShot(safeSound, 0.65f);
         noticeUntil = Time.time + NoticeDuration;
         Prompt = notice;
         return true;
+    }
+
+    private bool NearFinalSafe()
+    {
+        if (finalSafe == null || finalHits >= HitsToOpen) return false;
+        Vector3 offset = player.transform.position - finalSafe.position;
+        return Mathf.Abs(offset.y) <= 2.4f && offset.x * offset.x + offset.z * offset.z <= 11f;
+    }
+
+    private System.Collections.IEnumerator RevealBurst(Transform safe, int slot, bool finale)
+    {
+        var burst = new GameObject("Safe reveal");
+        bursts[slot] = burst;
+        burst.transform.SetParent(transform, true);
+        burst.transform.position = safe.position + Vector3.up * (finale ? 1.2f : 0.75f);
+        var glow = burst.AddComponent<Light>();
+        glow.color = finale ? new Color(1f, 0.73f, 0.26f) :
+            IsSpeedSafe(slot) ? new Color(0.35f, 0.74f, 1f) : new Color(1f, 0.43f, 0.32f);
+        glow.range = finale ? 6f : 3f;
+        var pieces = new Transform[finale ? 14 : 6];
+        for (int i = 0; i < pieces.Length; i++)
+        {
+            pieces[i] = Instantiate(coins[0], burst.transform);
+            pieces[i].localScale = Vector3.zero;
+            pieces[i].gameObject.SetActive(true);
+        }
+        if (finale) speaker.PlayOneShot(safeSound, 0.85f);
+        float duration = finale ? 1.85f : 1f;
+        for (float age = 0f; age < duration; age += Time.deltaTime)
+        {
+            float t = age / duration;
+            if (finale)
+            {
+                finalValve.localRotation = valveRest * Quaternion.AngleAxis(Mathf.SmoothStep(0f, 155f, age / 0.35f), Vector3.forward);
+                finalDoor.localRotation = doorRest * Quaternion.Euler(0f, Mathf.SmoothStep(0f, 108f, (age - 0.22f) / 0.62f), 0f);
+            }
+            glow.intensity = Mathf.Sin(Mathf.PI * t) * (finale ? 5f : 2.5f);
+            for (int i = 0; i < pieces.Length; i++)
+            {
+                float u = Mathf.Clamp01((t - 0.15f - (i % 3) * 0.035f) / 0.76f);
+                float a = i * 2.39996f;
+                var radial = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                pieces[i].localPosition = radial * u * (finale ? 2.3f : 1f) + Vector3.up * (4f * u * (1f - u) * (finale ? 2.2f : 1f));
+                pieces[i].localScale = coinScales[0] * Mathf.Clamp01(Mathf.Min(u * 9f, (1f - u) * 5f)) * 0.7f;
+                pieces[i].localRotation = Quaternion.Euler(12f, i * 61f + u * 520f, 10f);
+            }
+            yield return null;
+        }
+        Destroy(burst);
+        bursts[slot] = null;
+        if (finale) victoryHud.ShowFinalWin();
     }
 
     private bool IsSpeedSafe(int index) => System.Array.IndexOf(speedSafes, safes[index]) >= 0;
@@ -173,6 +257,11 @@ public sealed class CourseRouteRewards : MonoBehaviour
 
     private void AnimateSafes()
     {
+        if (finalSafe != null && finalHits > 0)
+        {
+            float t = Mathf.Clamp01((Time.time - finalStrikeAt) / WobbleDuration);
+            finalSafe.localRotation = finalRest * Quaternion.Euler(0f, 0f, Mathf.Sin(t * Mathf.PI * 4f) * (1f - t) * 6f);
+        }
         for (int i = 0; i < safes.Length; i++)
         {
             float sinceStrike = Time.time - struckAt[i];
@@ -188,6 +277,16 @@ public sealed class CourseRouteRewards : MonoBehaviour
 
     public void ResetRun()
     {
+        StopAllCoroutines();
+        foreach (var burst in bursts) if (burst != null) Destroy(burst);
+        finalHits = 0;
+        finalStrikeAt = float.NegativeInfinity;
+        if (finalSafe != null)
+        {
+            finalSafe.localRotation = finalRest;
+            finalValve.localRotation = valveRest;
+            finalDoor.localRotation = doorRest;
+        }
         CoinCount = 0;
         HealthSafesOpened = 0;
         SpeedSafesOpened = 0;

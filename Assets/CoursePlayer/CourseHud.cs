@@ -23,6 +23,7 @@ public sealed partial class CourseHud : MonoBehaviour
     private int displayedSeconds = -1;
     private string displayedRunStats;
     private Text rewardCountLabel;
+    private Image coinProgress;
     private bool paused;
     private static int transitionFrame = -1;
 
@@ -43,19 +44,36 @@ public sealed partial class CourseHud : MonoBehaviour
     {
         RectTransform status = stageLabel.rectTransform;
         var panel = (RectTransform)status.parent;
-        panel.sizeDelta += new Vector2(0f, 22f);
-        status.offsetMin += new Vector2(0f, 22f);
+        panel.sizeDelta += new Vector2(0f, 32f);
+        status.offsetMin += new Vector2(0f, 32f);
         stageLabel.resizeTextForBestFit = true;
         stageLabel.resizeTextMinSize = 12;
         stageLabel.resizeTextMaxSize = stageLabel.fontSize;
 
         rewardCountLabel = MakeMenuText(panel, "Reward Counts", 0f, 0f, 0f, 22f, 15, TextAnchor.MiddleLeft);
-        rewardCountLabel.color = stageLabel.color;
+        rewardCountLabel.color = Color.white;
+        rewardCountLabel.supportRichText = true;
+        stageLabel.fontStyle = FontStyle.Bold;
+        var track = MenuRect(panel, "Coin progress", 0, 0, 0, 3);
+        track.anchorMin = Vector2.zero;
+        track.anchorMax = Vector2.right;
+        track.offsetMin = new Vector2(status.offsetMin.x, 5);
+        track.offsetMax = new Vector2(status.offsetMax.x, 8);
+        var backing = track.gameObject.AddComponent<Image>();
+        backing.color = new Color(0.35f, 0.32f, 0.25f);
+        backing.raycastTarget = false;
+        var fill = MenuRect(track, "Coins collected", 0, 0, 0, 0);
+        coinProgress = fill.gameObject.AddComponent<Image>();
+        coinProgress.color = new Color(1f, 0.77f, 0.32f);
+        coinProgress.raycastTarget = false;
+        fill.anchorMin = Vector2.zero;
+        fill.anchorMax = Vector2.up;
+        fill.offsetMin = fill.offsetMax = Vector2.zero;
         var row = rewardCountLabel.rectTransform;
         row.anchorMin = new Vector2(0f, 0f);
         row.anchorMax = new Vector2(1f, 0f);
-        row.offsetMin = new Vector2(status.offsetMin.x, 4f);
-        row.offsetMax = new Vector2(status.offsetMax.x, 26f);
+        row.offsetMin = new Vector2(status.offsetMin.x, 9f);
+        row.offsetMax = new Vector2(status.offsetMax.x, 31f);
     }
 
     private void OnEnable()
@@ -119,10 +137,14 @@ public sealed partial class CourseHud : MonoBehaviour
             var rewards = player.RouteRewards;
             int health = player.IsRunOver ? 0 : player.HasBonusHealth ? 2 : 1;
             stageMessage = $"{stageMessage}  |  HP {health}/2";
-            string counts = $"<color=#FFAAA3>Red {rewards.HealthSafesOpened}/{rewards.HealthSafeTotal}</color>    " +
-                            $"<color=#9CD9FF>Blue {rewards.SpeedSafesOpened}/{rewards.SpeedSafeTotal}</color>    " +
+            string counts = $"<color=#FFAAA3>Health {rewards.HealthSafesOpened}/{rewards.HealthSafeTotal}</color>    " +
+                            $"<color=#9CD9FF>Speed {rewards.SpeedSafesOpened}/{rewards.SpeedSafeTotal}</color>    " +
                             $"<color=#FFD787>Coins {rewards.CoinCount}/{rewards.CoinTotal}</color>";
-            if (rewardCountLabel.text != counts) rewardCountLabel.text = counts;
+            if (rewardCountLabel.text != counts)
+            {
+                rewardCountLabel.text = counts;
+                coinProgress.rectTransform.anchorMax = new Vector2((float)rewards.CoinCount / Mathf.Max(1, rewards.CoinTotal), 1f);
+            }
         }
         if (stageLabel != null && stageLabel.text != stageMessage) stageLabel.text = stageMessage;
         bool showDeath = player.IsRespawning && !paused;
