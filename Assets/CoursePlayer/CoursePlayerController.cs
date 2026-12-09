@@ -54,6 +54,9 @@ public sealed class CoursePlayerController : MonoBehaviour
     private Transform growthPivot;
     private float movementMultiplier = 1f;
     private float jumpMultiplier = 1f;
+    private float speedBoostUntil;
+    private float hazardGraceUntil;
+    [SerializeField] private CourseRouteRewards routeRewards;
     private float verticalSpeed;
     private readonly List<SpringLaunchPad> springPads = new List<SpringLaunchPad>();
     private float battle;
@@ -79,7 +82,13 @@ public sealed class CoursePlayerController : MonoBehaviour
     public int DeathCount { get; private set; }
     public bool IsRunOver => DeathCount >= DeathLimit;
     public float BodyWidthMultiplier { get; private set; } = 1f;
-    public float MovementMultiplier => movementMultiplier;
+    public bool HasBonusHealth { get; private set; }
+    public bool HasSpeedBoost => Time.time < speedBoostUntil;
+    public float MovementMultiplier => movementMultiplier * (HasSpeedBoost ? 1.2f : 1f);
+    internal CourseRouteRewards RouteRewards => routeRewards;
+
+    public void GrantBonusHealth() => HasBonusHealth = true;
+    public void GrantSpeedBoost() => speedBoostUntil = Time.time + 25f;
     public bool IsRespawning => resetting;
     public bool IsTraining => tutorial != null;
     internal bool IsSprinting => current == Pose.Sprint;
@@ -87,7 +96,7 @@ public sealed class CoursePlayerController : MonoBehaviour
     internal bool IsAttacking => action is Pose.Attack1 or Pose.Attack2 or Pose.Attack3 or Pose.Attack4;
     internal bool IsCharging => action == Pose.ChargeSpin;
     public string CourseStatus => tutorial != null ? tutorial.Instruction : expansion != null ? expansion.Status : "";
-    public string RewardPrompt => expansion?.RewardPrompt;
+    public string RewardPrompt => routeRewards?.Prompt ?? expansion?.RewardPrompt;
     public bool IsCourseComplete => tutorial != null ? tutorial.Complete : expansion != null && expansion.Complete;
     public bool HasCourseCheckpoint => tutorial != null ? tutorial.HasCheckpoint : expansion != null && expansion.HasCheckpoint;
 
@@ -120,6 +129,9 @@ public sealed class CoursePlayerController : MonoBehaviour
     public void RestartRun()
     {
         DeathCount = 0;
+        HasBonusHealth = false;
+        hazardGraceUntil = speedBoostUntil = 0f;
+        routeRewards?.ResetRun();
         ApplyDeathPenalty();
         expansion?.ResetRoute();
         tutorial?.ResetTraining();
@@ -209,11 +221,13 @@ public sealed class CoursePlayerController : MonoBehaviour
             }
             return;
         }
-        if (transform.position.y < -1.5f || TouchingHazard())
+        if (transform.position.y < -1.5f)
         {
             BeginDeath();
             return;
         }
+
+        if (TouchingHazard() && TakeHazardHit()) return;
 
         if (platform != null)
         {
@@ -240,6 +254,16 @@ public sealed class CoursePlayerController : MonoBehaviour
         if (attack && tutorial?.TryHitTutorialSafe() == true)
         {
             if (!IsAttacking) Attack();
+            attack = false;
+        }
+
+        if (attack && !guard && routeRewards != null && routeRewards.TryStrikeNearbySafe(out bool struckSafe))
+        {
+            if (struckSafe)
+            {
+                queuedAttack = false;
+                Attack();
+            }
             attack = false;
         }
 
@@ -280,7 +304,7 @@ public sealed class CoursePlayerController : MonoBehaviour
             moveSpeed *= 0.25f;
         verticalSpeed = Mathf.Max(verticalSpeed - 22f * dt, -20f);
         landingPlatform = null;
-        var flags = motor.Move((heading * (moveSpeed * movementMultiplier) + Vector3.up * verticalSpeed) * dt);
+        var flags = motor.Move((heading * (moveSpeed * MovementMultiplier) + Vector3.up * verticalSpeed) * dt);
         if (resetting) return;
         if ((flags & CollisionFlags.Above) != 0 && verticalSpeed > 0f) verticalSpeed = 0f;
 
@@ -306,11 +330,7 @@ public sealed class CoursePlayerController : MonoBehaviour
             previousAnchorPosition = transform.position;
             platformAnchor = platform.InverseTransformPoint(previousAnchorPosition);
         }
-        if (TouchingHazard())
-        {
-            BeginDeath();
-            return;
-        }
+        if (TouchingHazard() && TakeHazardHit()) return;
 
         if (touchingHitObstacle && !touchedHitObstacleLastFrame)
         {
@@ -433,7 +453,7 @@ public sealed class CoursePlayerController : MonoBehaviour
         if (lethalColliders.Contains(hit.collider))
         {
             if (!hit.collider.TryGetComponent(out SpikePlateContact spikePlate) || spikePlate.IsExposedContact(hit.point))
-                BeginDeath();
+                TakeHazardHit();
             return;
         }
         if (hit.normal.y > 0.48f && hit.moveDirection.y < 0f && rideableColliders.Contains(hit.collider))
@@ -467,6 +487,20 @@ public sealed class CoursePlayerController : MonoBehaviour
                 return true;
         }
         return false;
+    }
+
+    private bool TakeHazardHit()
+    {
+        if (Time.time < hazardGraceUntil) return false;
+        if (HasBonusHealth)
+        {
+            HasBonusHealth = false;
+            hazardGraceUntil = Time.time + 1.25f;
+            feedback?.Play(CourseFeedback.Cue.Hit);
+            return false;
+        }
+        BeginDeath();
+        return true;
     }
 
     private void BeginDeath()

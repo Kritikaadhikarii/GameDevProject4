@@ -21,7 +21,8 @@ public sealed partial class CourseHud : MonoBehaviour
     private float scaleBeforePause;
     private bool audioWasPaused;
     private int displayedSeconds = -1;
-    private int displayedFalls = -1;
+    private string displayedRunStats;
+    private Text rewardCountLabel;
     private bool paused;
     private static int transitionFrame = -1;
 
@@ -34,6 +35,27 @@ public sealed partial class CourseHud : MonoBehaviour
         fallsLabel.resizeTextMinSize = 10;
         fallsLabel.resizeTextMaxSize = fallsLabel.fontSize;
         BuildMenuPages();
+        if (player.RouteRewards != null && stageLabel != null)
+            BuildRewardCountLabel();
+    }
+
+    private void BuildRewardCountLabel()
+    {
+        RectTransform status = stageLabel.rectTransform;
+        var panel = (RectTransform)status.parent;
+        panel.sizeDelta += new Vector2(0f, 22f);
+        status.offsetMin += new Vector2(0f, 22f);
+        stageLabel.resizeTextForBestFit = true;
+        stageLabel.resizeTextMinSize = 12;
+        stageLabel.resizeTextMaxSize = stageLabel.fontSize;
+
+        rewardCountLabel = MakeMenuText(panel, "Reward Counts", 0f, 0f, 0f, 22f, 15, TextAnchor.MiddleLeft);
+        rewardCountLabel.color = stageLabel.color;
+        var row = rewardCountLabel.rectTransform;
+        row.anchorMin = new Vector2(0f, 0f);
+        row.anchorMax = new Vector2(1f, 0f);
+        row.offsetMin = new Vector2(status.offsetMin.x, 4f);
+        row.offsetMax = new Vector2(status.offsetMax.x, 26f);
     }
 
     private void OnEnable()
@@ -82,15 +104,26 @@ public sealed partial class CourseHud : MonoBehaviour
             timerLabel.text = $"{seconds / 60:D2}:{seconds % 60:D2}";
         }
 
-        if (displayedFalls != player.DeathCount)
+        string runStats = $"Deaths {player.DeathCount}/{CoursePlayerController.DeathLimit}\n{player.BodyWidthMultiplier:0.#%} size / {player.MovementMultiplier:0.#%} speed";
+        if (displayedRunStats != runStats)
         {
-            displayedFalls = player.DeathCount;
-            fallsLabel.text = $"Deaths {displayedFalls}/{CoursePlayerController.DeathLimit}\n{player.BodyWidthMultiplier:0.#%} size / {player.MovementMultiplier:0.#%} speed";
+            displayedRunStats = runStats;
+            fallsLabel.text = runStats;
         }
 
         string stageMessage = !SuppressesGameplay && !player.IsRespawning
             ? player.RewardPrompt ?? player.CourseStatus
             : player.CourseStatus;
+        if (rewardCountLabel != null)
+        {
+            var rewards = player.RouteRewards;
+            int health = player.IsRunOver ? 0 : player.HasBonusHealth ? 2 : 1;
+            stageMessage = $"{stageMessage}  |  HP {health}/2";
+            string counts = $"<color=#FFAAA3>Red {rewards.HealthSafesOpened}/{rewards.HealthSafeTotal}</color>    " +
+                            $"<color=#9CD9FF>Blue {rewards.SpeedSafesOpened}/{rewards.SpeedSafeTotal}</color>    " +
+                            $"<color=#FFD787>Coins {rewards.CoinCount}/{rewards.CoinTotal}</color>";
+            if (rewardCountLabel.text != counts) rewardCountLabel.text = counts;
+        }
         if (stageLabel != null && stageLabel.text != stageMessage) stageLabel.text = stageMessage;
         bool showDeath = player.IsRespawning && !paused;
         if (deathNotice.activeSelf != showDeath) deathNotice.SetActive(showDeath);

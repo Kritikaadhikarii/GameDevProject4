@@ -86,7 +86,7 @@ public sealed partial class CourseHud
             case "Rules":
                 string safeRule = player.IsTraining
                     ? "Hit the safe three times   J / Left click / Left face button"
-                    : "Open a nearby reward safe   E / Top face button";
+                    : "Hit safes three times   J / Left click / Left face button\nRed gives health. Blue gives speed. Walk over coins.";
                 pageBody.text = $"Move   WASD / Left stick\nJump twice   Space / A\nLook around   Right mouse drag / Right stick\n{safeRule}\n\nEach death makes you bigger, slows you down, and lowers your jumps. Death {CoursePlayerController.DeathLimit} ends the run.";
                 break;
         }
