@@ -63,6 +63,7 @@ public sealed class CourseExpansion : MonoBehaviour
         player.AttachExpansion(this);
         rewards = GetComponentsInChildren<CourseRewardSafe>();
         if (!hasSavedLayout) BuildCoast();
+        else CompleteSavedLayout();
         player.RegisterExpansionContacts(hazards, platforms);
     }
 
@@ -76,10 +77,17 @@ public sealed class CourseExpansion : MonoBehaviour
 
     public bool ExtendSavedCourse(GameObject[] trees, GameObject[] stones)
     {
-        if (Application.isPlaying || transform.Find(Names[Names.Length - 1]) != null) return false;
+        if (Application.isPlaying || transform.Find(Names[Names.Length - 1]) != null ||
+            transform.Find(Names[0]) == null) return false;
         environmentTrees = trees;
         environmentStones = stones;
+        return CompleteSavedLayout();
+    }
+#endif
 
+    private bool CompleteSavedLayout()
+    {
+        if (transform.Find(Names[Names.Length - 1]) != null) return false;
         var firstStage = transform.Find(Names[0]);
         if (firstStage == null) return false;
 
@@ -110,7 +118,6 @@ public sealed class CourseExpansion : MonoBehaviour
         hasSavedLayout = true;
         return true;
     }
-#endif
 
     private void Update()
     {

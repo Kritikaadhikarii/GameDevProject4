@@ -452,7 +452,8 @@ public sealed class CoursePlayerController : MonoBehaviour
         if (hit.collider == hitReactionObstacle) touchingHitObstacle = true;
         if (lethalColliders.Contains(hit.collider))
         {
-            if (!hit.collider.TryGetComponent(out SpikePlateContact spikePlate) || spikePlate.IsExposedContact(hit.point))
+            if (tutorial != null || !hit.collider.TryGetComponent(out SpikePlateContact spikePlate) ||
+                spikePlate.IsExposedContact(hit.point))
                 TakeHazardHit();
             return;
         }
@@ -482,7 +483,7 @@ public sealed class CoursePlayerController : MonoBehaviour
             var collider = nearby[i];
             if (collider == hitReactionObstacle) touchingHitObstacle = true;
             if (!lethalColliders.Contains(collider)) continue;
-            if (!collider.TryGetComponent(out SpikePlateContact spikePlate) ||
+            if (tutorial != null || !collider.TryGetComponent(out SpikePlateContact spikePlate) ||
                 spikePlate.TouchesExposedSpikes(transform.position, motor.height, radius))
                 return true;
         }
@@ -491,6 +492,12 @@ public sealed class CoursePlayerController : MonoBehaviour
 
     private bool TakeHazardHit()
     {
+        if (tutorial != null)
+        {
+            BeginDeath();
+            return true;
+        }
+
         if (Time.time < hazardGraceUntil) return false;
         if (HasBonusHealth)
         {

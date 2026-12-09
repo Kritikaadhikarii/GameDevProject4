@@ -233,7 +233,22 @@ public sealed class CourseRouteRewards : MonoBehaviour
         }
         Destroy(burst);
         bursts[slot] = null;
-        if (finale) victoryHud.ShowFinalWin();
+        if (finale) ShowFinalVictory();
+    }
+
+    private void ShowFinalVictory()
+    {
+        if (victoryHud == null)
+        {
+            foreach (var root in gameObject.scene.GetRootGameObjects())
+            {
+                victoryHud = root.GetComponentInChildren<CourseHud>(true);
+                if (victoryHud != null) break;
+            }
+        }
+
+        if (victoryHud != null) victoryHud.ShowFinalWin();
+        else Debug.LogError("The final safe could not find a CourseHud in its scene.", this);
     }
 
     private bool IsSpeedSafe(int index) => System.Array.IndexOf(speedSafes, safes[index]) >= 0;

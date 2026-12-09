@@ -25515,6 +25515,7 @@ MonoBehaviour:
   - {fileID: 1235065370}
   - {fileID: 286887013}
   - {fileID: 292070620}
+  nonlethalRotatingProp: {fileID: 2033431776}
   springSurface: {fileID: 303665132}
   lessonHeading: {fileID: 1325912422}
   completionSound: {fileID: 586536156}

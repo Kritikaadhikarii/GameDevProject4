@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -10,6 +11,7 @@ public sealed class CourseTutorial : MonoBehaviour
     [SerializeField] private CourseHud hud;
     [SerializeField] private CrumblePlatform[] practiceStrips;
     [SerializeField] private Collider[] lethalProps;
+    [SerializeField] private Transform nonlethalRotatingProp;
     [SerializeField] private Collider springSurface;
     [SerializeField] private Text lessonHeading;
     [SerializeField] private AudioSource completionSound;
@@ -44,9 +46,9 @@ public sealed class CourseTutorial : MonoBehaviour
         2 => "Jump to the next dock  |  Press Space / A twice",
         3 => SafePrompt("practice safe", practiceSafeHits),
         4 => "Falling platform  |  Jump off before it drops",
-        5 => "Rotating prop  |  Try stepping onto a wing as it passes",
+        5 => "Rotating prop  |  Watch the wings as they turn",
         6 when player.transform.position.z < 44.5f => "Blades  |  Wait until the blade lifts before passing",
-        6 when player.transform.position.z < 48.5f => "Spike plate  |  Step off before the spikes rise",
+        6 when player.transform.position.z < 48.5f => "Spike plate  |  Stay clear and cross when it retracts",
         6 when player.transform.position.z < 53f => "Moving block  |  Pass through the opening",
         6 when player.transform.position.z < 58f => "Spring  |  Land on top to bounce",
         6 => "Solid props  |  Weave around the blocks",
@@ -63,7 +65,19 @@ public sealed class CourseTutorial : MonoBehaviour
     private void Start()
     {
         var surfaces = System.Array.ConvertAll(practiceStrips, strip => strip.GetComponent<Collider>());
-        player.RegisterExpansionContacts(lethalProps ?? System.Array.Empty<Collider>(), surfaces);
+        var hazards = new HashSet<Collider>(lethalProps ?? System.Array.Empty<Collider>());
+        foreach (var root in gameObject.scene.GetRootGameObjects())
+        {
+            foreach (var mover in root.GetComponentsInChildren<OscillateProp>(true))
+                hazards.UnionWith(mover.GetComponentsInChildren<Collider>(true));
+            foreach (var mover in root.GetComponentsInChildren<RotateProp>(true))
+                hazards.UnionWith(mover.GetComponentsInChildren<Collider>(true));
+        }
+
+        if (nonlethalRotatingProp != null)
+            hazards.ExceptWith(nonlethalRotatingProp.GetComponentsInChildren<Collider>(true));
+
+        player.RegisterExpansionContacts(hazards, surfaces);
         if (springSurface != null) player.RegisterExpansionContacts(System.Array.Empty<Collider>(), new[] { springSurface });
     }
 
@@ -83,12 +97,8 @@ public sealed class CourseTutorial : MonoBehaviour
     {
         if (CourseHud.SuppressesGameplay || player.IsRespawning) return;
 
-        // The exit safe can also be opened by a nearby interaction source. Drive
-        // completion from the safe itself so the win page cannot be skipped if
-        // it opens without the tutorial hit counter advancing this step.
-        if (exitSafe != null && exitSafe.IsOpen)
+        if (Complete)
         {
-            if (step < 14) step = 14;
             if (exitSafe.RevealFinished) FinishTutorial();
             return;
         }
